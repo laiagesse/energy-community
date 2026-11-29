@@ -3777,3 +3777,476 @@ textarea {
   );
   border-left: .15rem solid var(--indicator-section-color);
 }
+
+
+/* Prosumer charts: keep the close control at the upper-right of every chart. */
+.prosumer-results-page .kpi-indicator-chart-heading {
+  align-items: center;
+}
+.prosumer-results-page .kpi-indicator-chart-heading button {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+
+/* ==========================================================
+   PROSUMER SELECTOR
+   ========================================================== */
+
+.prosumer-selector {
+  padding: 1.25rem;
+  margin: 1rem 0 1.5rem;
+  border: .0625rem solid var(--results-border);
+  border-radius: .75rem;
+  background: var(--results-card);
+}
+
+/* Header */
+
+.prosumer-selector-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.prosumer-selector-header strong {
+  color: var(--results-ink);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.prosumer-selector-header span {
+  color: var(--results-muted);
+  font-size: .6875rem;
+  white-space: nowrap;
+}
+
+/* Search */
+
+.prosumer-selector > input {
+  width: 100%;
+  min-height: 2.5rem;
+  box-sizing: border-box;
+  padding: .625rem .875rem;
+  margin-bottom: .875rem;
+  border: .0625rem solid var(--results-border);
+  border-radius: .5rem;
+  background: #fff;
+  color: var(--results-ink);
+  font-family: inherit;
+  font-size: .75rem;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.prosumer-selector > input::placeholder {
+  color: #a39a8c;
+}
+
+.prosumer-selector > input:hover {
+  border-color: #bdb4a5;
+}
+
+.prosumer-selector > input:focus {
+  outline: none;
+  border-color: var(--results-green);
+  box-shadow: 0 0 0 .1875rem rgba(53, 106, 69, .10);
+}
+
+/* Actions */
+
+.prosumer-selector-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.prosumer-selector-actions button {
+  padding: .25rem 0;
+  border: none;
+  background: transparent;
+  color: var(--results-green);
+  font-family: inherit;
+  font-size: .6875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color .15s ease;
+}
+
+.prosumer-selector-actions button:hover {
+  color: var(--results-ink);
+  text-decoration: underline;
+}
+
+/* Prosumer options */
+
+.prosumer-selector-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding-top: .875rem;
+  border-top: .0625rem solid var(--results-border);
+}
+
+.prosumer-selector-list label {
+  display: inline-flex;
+  align-items: center;
+  gap: .4375rem;
+  padding: .4375rem .75rem;
+  border: .0625rem solid var(--results-border);
+  border-radius: .5rem;
+  background: #fff;
+  color: var(--results-ink);
+  font-size: .6875rem;
+  cursor: pointer;
+  transition:
+    background-color .15s ease,
+    border-color .15s ease,
+    color .15s ease;
+}
+
+.prosumer-selector-list label:hover {
+  border-color: var(--results-green);
+  background: #f6f8f4;
+}
+
+.prosumer-selector-list input[type="checkbox"] {
+  width: .875rem;
+  height: .875rem;
+  margin: 0;
+  accent-color: var(--results-green);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.prosumer-selector-list label:has(input:checked) {
+  border-color: rgba(53, 106, 69, .4);
+  background: #edf3eb;
+  color: var(--results-green);
+  font-weight: 600;
+}
+
+.prosumer-selector-list input:focus-visible {
+  outline: .125rem solid var(--results-green);
+  outline-offset: .125rem;
+}
+
+/* Responsive */
+
+@media (max-width: 37.5rem) {
+  .prosumer-selector {
+    padding: 1rem;
+  }
+
+  .prosumer-selector-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: .375rem;
+  }
+
+  .prosumer-selector-list {
+    gap: .4375rem;
+  }
+}
+
+
+/* Electricity tariff options */
+.tariff-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.tariff-options .source-option {
+  width: 100%;
+  height: 100%;
+  min-height: 7rem;
+  padding: 1.125rem 1.25rem;
+  align-items: flex-start;
+}
+
+.tariff-options .source-option.selected {
+  padding: 1.09375rem 1.21875rem;
+}
+
+.tariff-options .source-option-content {
+  flex: 1;
+  min-width: 0;
+  gap: 0.5rem;
+}
+
+.tariff-details {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.tariff-details .wizard-fields {
+  align-items: start;
+}
+
+/* Responsive */
+@media (max-width: 47.5rem) {
+  .tariff-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tariff-period {
+  margin-bottom: 1.5rem;
+}
+
+.tariff-period h4 {
+  margin-bottom: 0.75rem;
+}
+
+.tariff-period .wizard-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.tariff-periods {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.tariff-period {
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.tariff-period:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.tariff-period h4 {
+  margin: 0 0 0.6rem;
+  font-size: 0.95rem;
+}
+
+.tariff-period .wizard-fields {
+  margin: 0;
+  gap: 0.85rem;
+}
+
+.dynamic-tariff-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+/* ==========================================================
+   PROSUMERS — compact overview and inline table editing
+   Reuses the existing wizard-card, wizard-table and button palette.
+   ========================================================== */
+.prosumer-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.prosumer-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  min-width: 0;
+  padding: .8rem 1rem;
+  background: #fff;
+  border: .0625rem solid #e4ded3;
+  border-radius: .625rem;
+}
+
+.prosumer-summary-card small,
+.prosumer-summary-card > span {
+  color: #756c5e;
+  font-size: .68rem;
+  line-height: 1.4;
+}
+
+.prosumer-summary-card strong {
+  color: #211c17;
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.prosumer-summary-card .summary-valid { color: #23804a; }
+.prosumer-summary-card .summary-invalid { color: #a36a2c; }
+
+.prosumer-table-scroll {
+  overflow-x: auto;
+  width: 100%;
+  border: .0625rem solid #e4ded3;
+  border-radius: .625rem;
+  background: #fff;
+}
+
+.prosumer-editable-table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-size: .7rem;
+}
+
+.prosumer-editable-table th {
+  padding: .55rem .6rem;
+  background: #f1ebdf;
+  border-bottom: .0625rem solid #e4ded3;
+  color: #756c5e;
+  font-size: .61rem;
+  font-weight: 600;
+  letter-spacing: .025em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.prosumer-editable-table td {
+  padding: .38rem .45rem;
+  border-bottom: .0625rem solid #eee9e1;
+  vertical-align: middle;
+}
+
+.prosumer-editable-table tbody tr:last-child td { border-bottom: 0; }
+.prosumer-editable-table tbody tr:hover { background: #fcfbf8; }
+
+.prosumer-inline-input,
+.prosumer-inline-select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 1.85rem;
+  padding: .25rem .35rem;
+  border: .0625rem solid transparent;
+  border-radius: .3rem;
+  outline: 0;
+  background: transparent;
+  color: #211c17;
+  font: inherit;
+  font-size: .68rem;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+.prosumer-inline-input:hover,
+.prosumer-inline-select:hover {
+  border-color: #e4ded3;
+  background: #fff;
+}
+
+.prosumer-inline-input:focus,
+.prosumer-inline-select:focus {
+  border-color: #356a45;
+  background: #fff;
+  box-shadow: 0 0 0 .12rem #356a451a;
+}
+
+.prosumer-id-input { min-width: 3.8rem; font-weight: 600; }
+.prosumer-number-input { min-width: 3.6rem; max-width: 5.2rem; }
+.prosumer-consumption-cell { min-width: 13rem; }
+.prosumer-consumption-input { min-width: 13rem; }
+.prosumer-consumption-input.has-consumption { color: #756c5e; }
+.prosumer-consumption-input.missing-consumption { color: #a36a2c; }
+.prosumer-consumption-input.has-consumption[value$=".csv"] { color: #23804a; }
+.prosumer-inline-select { min-width: 7.2rem; cursor: pointer; }
+.prosumer-tariff-note {
+  display: block;
+  padding: 0 .35rem .15rem;
+  color: #756c5e;
+  font-size: .59rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.prosumer-row-actions {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  white-space: nowrap;
+}
+
+.prosumer-detail-button,
+.prosumer-delete-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  min-height: 1.75rem;
+  padding: .25rem .4rem;
+  border: 0;
+  border-radius: .3rem;
+  background: transparent;
+  color: #356a45;
+  font: inherit;
+  font-size: .68rem;
+  font-weight: 600;
+}
+
+.prosumer-detail-button:hover { background: #f1f5ef; }
+.prosumer-delete-button { color: #9b5544; }
+.prosumer-delete-button:hover { background: #f8eeeb; }
+
+@media (max-width: 47.5rem) {
+  .prosumer-summary-grid { grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .prosumer-summary-card { padding: .7rem .75rem; }
+  .prosumer-summary-card strong { font-size: 1.1rem; }
+}
+
+.prosumer-consumption-input.csv-consumption { color: #23804a; }
+.prosumer-inline-price-wrap { display: flex; align-items: center; gap: .2rem; padding: 0 .25rem .1rem; }
+.prosumer-inline-price { width: 5.2rem; min-width: 0; padding: .18rem .25rem; border: .0625rem solid transparent; border-radius: .25rem; background: transparent; color: #211c17; font: inherit; font-size: .63rem; }
+.prosumer-inline-price:hover, .prosumer-inline-price:focus { border-color: #e4ded3; background: #fff; outline: 0; }
+.prosumer-inline-price-wrap > span { color: #756c5e; font-size: .58rem; white-space: nowrap; }
+.prosumer-period-prices { display: flex; gap: .15rem; padding: 0 .2rem .1rem; }
+.prosumer-period-prices label { display: flex; align-items: center; gap: .12rem; min-width: 0; }
+.prosumer-period-prices label > span { color: #756c5e; font-size: .55rem; }
+.prosumer-period-prices input { width: 2.8rem; min-width: 0; padding: .16rem .15rem; border: .0625rem solid transparent; border-radius: .2rem; background: transparent; color: #211c17; font: inherit; font-size: .6rem; }
+.prosumer-period-prices input:hover, .prosumer-period-prices input:focus { border-color: #e4ded3; background: #fff; outline: 0; }
+
+
+/* Read-only information in the prosumer overview table */
+.prosumer-table-value {
+  display: block;
+  min-width: 10rem;
+  max-width: 14rem;
+  color: #756c5e;
+  font-size: .68rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.prosumer-table-value.value-missing { color: #a36a2c; }
+.prosumer-table-value.value-file { color: #23804a; }
+.prosumer-tariff-summary {
+  display: flex;
+  flex-direction: column;
+  gap: .12rem;
+  min-width: 8.5rem;
+  max-width: 11rem;
+  line-height: 1.35;
+}
+.prosumer-tariff-summary strong {
+  color: #211c17;
+  font-size: .68rem;
+  font-weight: 600;
+}
+.prosumer-tariff-summary span {
+  color: #756c5e;
+  font-size: .62rem;
+  overflow-wrap: anywhere;
+}
+
+
+
+/* Dynamic tariff: selected ESIOS example-prices button */
+.dynamic-example-button.selected {
+  background: #eae1cf;
+  border: .09375rem solid #356a45;
+  color: #356a45;
+  box-shadow: inset 0 0 0 .03125rem #356a45;
+}
