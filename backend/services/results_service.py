@@ -270,7 +270,7 @@ def _annual_prosumer_kpis(periods: list[dict], period_type: str) -> dict:
             profit = prosumer_kpis.get(profit_key, {}).get("value")
             if profit is not None:
                 prosumer_kpis[payback_key] = {
-                    "value": 12 / profit if abs(profit) > 1e-5 else 0
+                    "value": 1 / profit if abs(profit) > 1e-5 else 0
                 }
     return annual_prosumers
 

@@ -1,43 +1,19 @@
-import { useMemo, useState } from "react";
 import { formatKpiValue } from "../utils/formatKpi";
-
-function comparable(value) {
-  if (value === null || value === undefined || value === "") return null;
-  const numeric = Number(value);
-  if (Number.isFinite(numeric)) return numeric;
-  return String(value).toLocaleLowerCase();
-}
 
 export default function KpiTable({
   columns,
   rows,
   label,
+  sort = { key: null, direction: "asc" },
+  onSortChange,
   selectedKpis = [],
   onKpiToggle,
   onProsumerClick,
   period
 }) {
-  const [sort, setSort] = useState({ key: null, direction: "asc" });
-
-  const sortedRows = useMemo(() => {
-    if (!sort.key) return rows;
-
-    return [...rows].sort((a, b) => {
-      const av = comparable(a[sort.key]);
-      const bv = comparable(b[sort.key]);
-      if (av === null && bv === null) return 0;
-      if (av === null) return 1;
-      if (bv === null) return -1;
-
-      const result = typeof av === "number" && typeof bv === "number"
-        ? av - bv
-        : String(av).localeCompare(String(bv), undefined, { numeric: true });
-
-      return sort.direction === "asc" ? result : -result;
-    });
-  }, [rows, sort]);
-
-  const setColumnSort = (key, direction) => setSort({ key, direction });
+  const setColumnSort = (key, direction) => {
+    onSortChange?.({ key, direction });
+  };
 
   return (
     <div className="kpi-table-scroll">
@@ -104,7 +80,7 @@ export default function KpiTable({
           </tr>
         </thead>
         <tbody>
-          {sortedRows.map((row) => (
+          {rows.map((row) => (
             <tr key={row.prosumer}>
               {columns.map((column, index) => (
                 <td key={column.key} className={index === 0 ? "prosumer-name-cell" : ""}>

@@ -6,7 +6,33 @@ import SectionHeading from "../components/SectionHeading";
 import KpiTable from "../components/KpiTable";
 import KpiChartExplorer from "../components/KpiChartExplorer";
 import { api } from "../api/api";
-import { PROSUMER_COLUMNS, PROSUMER_SECTIONS, getKpiMeta } from "../utils/prosumerKpiMeta";
+import { PROSUMER_COLUMNS, PROSUMER_SECTIONS } from "../utils/prosumerKpiMeta";
+
+
+function comparable(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const numeric = Number(value);
+  if (Number.isFinite(numeric)) return numeric;
+  return String(value).toLocaleLowerCase();
+}
+
+function sortProsumerRows(rows, sort) {
+  if (!sort?.key) return rows;
+
+  return [...rows].sort((a, b) => {
+    const av = comparable(a[sort.key]);
+    const bv = comparable(b[sort.key]);
+    if (av === null && bv === null) return 0;
+    if (av === null) return 1;
+    if (bv === null) return -1;
+
+    const result = typeof av === "number" && typeof bv === "number"
+      ? av - bv
+      : String(av).localeCompare(String(bv), undefined, { numeric: true });
+
+    return sort.direction === "asc" ? result : -result;
+  });
+}
 
 export default function ProsumerResultsPage() {
   const COVERAGE_KEYS = ["selfSufficiency", "gridDependency"];
@@ -22,6 +48,9 @@ export default function ProsumerResultsPage() {
   const [loadingResults, setLoadingResults] = useState(false);
   const [error, setError] = useState(null);
   const [selectedKpis, setSelectedKpis] = useState({});
+  const [sectionSorts, setSectionSorts] = useState({});
+  const [selectedProsumerNames, setSelectedProsumerNames] = useState(null);
+  const [prosumerSearch, setProsumerSearch] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -91,24 +120,43 @@ export default function ProsumerResultsPage() {
     return row;
   });
 
+  const prosumerNames = Object.keys(prosumers);
+
+  // Quan canvia el període, l'alternativa o les dades,
+  // tornem a seleccionar tots els prosumidors.
+  useEffect(() => {
+    setSelectedProsumerNames(prosumerNames);
+  }, [period, alternative, prosumerData]);
+
+  const activeProsumerNames = selectedProsumerNames ?? prosumerNames;
+
+  const filteredProsumerRows = prosumerRows.filter(row =>
+    activeProsumerNames.includes(row.prosumer)
+  );
+
+  const toggleProsumer = name => {
+    setSelectedProsumerNames(current => {
+      const selected = current ?? prosumerNames;
+
+      return selected.includes(name)
+        ? selected.filter(item => item !== name)
+        : [...selected, name];
+    });
+  };
+
   const handleKpiToggle = (sectionId, key) => {
     setSelectedKpis(current => {
       const currentKeys = current[sectionId] ?? [];
 
-      // Self-Sufficiency and Grid Dependency
-      // always behave as a single chart selection.
+      // Self-Sufficiency and Grid Dependency form one combined chart.
       if (COVERAGE_KEYS.includes(key)) {
-        const bothSelected = COVERAGE_KEYS.every(item =>
-          currentKeys.includes(item)
-        );
-
+        const bothSelected = COVERAGE_KEYS.every(item => currentKeys.includes(item));
         const newKeys = bothSelected
           ? currentKeys.filter(item => !COVERAGE_KEYS.includes(item))
           : [
-              ...currentKeys.filter(item => !COVERAGE_KEYS.includes(item)),
-              ...COVERAGE_KEYS
+              ...currentKeys,
+              ...COVERAGE_KEYS.filter(item => !currentKeys.includes(item))
             ];
-
         return { ...current, [sectionId]: newKeys };
       }
 
@@ -119,16 +167,13 @@ export default function ProsumerResultsPage() {
         };
       }
 
-      const newGroup = getKpiMeta(key).group;
-      const compatible = currentKeys.filter(
-        item => getKpiMeta(item).group === newGroup
-      );
-
-      return {
-        ...current,
-        [sectionId]: [...compatible, key]
-      };
+      // Add the new chart at the end without removing previously selected charts.
+      return { ...current, [sectionId]: [...currentKeys, key] };
     });
+  };
+
+  const handleSectionSort = (sectionId, sort) => {
+    setSectionSorts(current => ({ ...current, [sectionId]: sort }));
   };
 
   const openProsumer = prosumer => {
@@ -161,15 +206,68 @@ export default function ProsumerResultsPage() {
       <div className="prosumer-table-intro">
         <p>Select the chart icon in an indicator heading to compare prosumers. Select a prosumer name to open its details in the Prosumer details tab.</p>
       </div>
+      <div className="prosumer-selector">
+        <div className="prosumer-selector-header">
+          <strong>Selecciona els prosumidors</strong>
+
+          <span>
+            {activeProsumerNames.length} de {prosumerNames.length} seleccionats
+          </span>
+        </div>
+
+        <input
+          type="text"
+          placeholder="Cerca un prosumidor..."
+          value={prosumerSearch}
+          onChange={event => setProsumerSearch(event.target.value)}
+        />
+
+        <div className="prosumer-selector-actions">
+          <button
+            type="button"
+            onClick={() => setSelectedProsumerNames(prosumerNames)}
+          >
+            Seleccionar tots
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedProsumerNames([])}
+          >
+            Desmarcar tots
+          </button>
+        </div>
+
+        <div className="prosumer-selector-list">
+          {prosumerNames
+            .filter(name =>
+              name.toLowerCase().includes(prosumerSearch.toLowerCase())
+            )
+            .map(name => (
+              <label key={name}>
+                <input
+                  type="checkbox"
+                  checked={activeProsumerNames.includes(name)}
+                  onChange={() => toggleProsumer(name)}
+                />
+                {name}
+              </label>
+            ))}
+        </div>
+      </div>
       {PROSUMER_SECTIONS.map(section => {
         const sectionColumns = PROSUMER_COLUMNS[section.id].map(([key, label]) => ({ key, label }));
         const sectionSelected = selectedKpis[section.id] ?? [];
+        const sectionSort = sectionSorts[section.id] ?? { key: null, direction: "asc" };
+        const sortedRows = sortProsumerRows(filteredProsumerRows, sectionSort);
         return (
           <section className="result-section" key={section.id}>
             <SectionHeading title={section.title} description={section.description} color={section.color} />
             <KpiTable
               columns={sectionColumns}
-              rows={prosumerRows}
+              rows={sortedRows}
+              sort={sectionSort}
+              onSortChange={sort => handleSectionSort(section.id, sort)}
               label={`${section.title} by prosumer`}
               selectedKpis={sectionSelected}
               onKpiToggle={key => handleKpiToggle(section.id, key)}
@@ -178,7 +276,8 @@ export default function ProsumerResultsPage() {
             />
             <KpiChartExplorer
               columns={sectionColumns}
-              rows={prosumerRows}
+              rows={sortedRows}
+              color={section.color}
               selectedKpis={sectionSelected}
               onKpiToggle={key => handleKpiToggle(section.id, key)}
               period={period}
