@@ -4243,10 +4243,198 @@ textarea {
 
 
 
-/* Dynamic tariff: selected ESIOS example-prices button */
+/* ESIOS example-prices toggle uses the same selected/unselected treatment as RadioCard. */
+.dynamic-example-button {
+  width: 100%;
+  cursor: pointer;
+}
 .dynamic-example-button.selected {
   background: #eae1cf;
   border: .09375rem solid #356a45;
-  color: #356a45;
-  box-shadow: inset 0 0 0 .03125rem #356a45;
+  color: #211c17;
+  padding: 1.09375rem 1.21875rem;
+}
+.dynamic-example-button:not(.selected):hover {
+  border-color: #356a45;
+  background: #f3eee3;
+  box-shadow: none;
+}
+.dynamic-example-button.selected:hover {
+  border-color: #356a45;
+  background: #eae1cf;
+  box-shadow: none;
+}
+
+
+/* Interaction and validation polish for the configuration wizard */
+.button-primary, .button-secondary, .profile-option, .source-option,
+.upload-button, .prosumer-detail-button, .prosumer-delete-button,
+.rule-grid button, .tariff-options button {
+  transition: background-color .18s ease, color .18s ease, border-color .18s ease,
+    box-shadow .18s ease, transform .18s ease;
+}
+.button-primary:hover:not(:disabled) {
+  background: #294f35;
+  border-color: #294f35;
+  box-shadow: 0 3px 10px rgba(43, 76, 51, .16);
+  transform: translateY(-1px);
+}
+.button-secondary:hover, .button-template:hover {
+  background: #f1ebdf;
+  border-color: #b9aa91;
+  color: #294f35;
+  box-shadow: 0 2px 7px rgba(33, 28, 23, .07);
+}
+.profile-option:hover, .source-option:hover {
+  border-color: #8ca48f;
+  box-shadow: 0 3px 10px rgba(33, 28, 23, .06);
+  transform: translateY(-1px);
+}
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid rgba(53, 106, 69, .25);
+  outline-offset: 2px;
+}
+.field-error {
+  margin: .35rem 0 0;
+  color: #b42318;
+  font-size: .75rem;
+  line-height: 1.4;
+}
+.validation-summary {
+  margin: 1rem 0 0;
+  padding: .75rem 1rem;
+  border: 1px solid #e6aaa5;
+  border-radius: .5rem;
+  background: #fff4f2;
+  color: #9f2118;
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+.validation-field-invalid input,
+.validation-field-invalid select,
+.input-invalid {
+  border-color: #c83d35 !important;
+  background-color: #fff8f7 !important;
+  box-shadow: 0 0 0 2px rgba(200, 61, 53, .10);
+}
+
+/* Shared wizard component feedback and validation states */
+.radio-card,
+.upload-row,
+.wizard-card,
+.button-primary,
+.button-secondary,
+.button-template,
+.wizard-input-wrap input {
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease, transform .18s ease;
+}
+.radio-card:not(.selected):hover {
+  border-color: #356a45;
+  background: #f3eee3;
+  box-shadow: none;
+  transform: none;
+}
+.radio-card.selected:hover {
+  border-color: #356a45;
+  background: #eae1cf;
+  box-shadow: none;
+  transform: none;
+}
+.wizard-card:hover {
+  border-color: var(--color-border-hover, #b8c5d6);
+}
+
+.button-primary:hover:not(:disabled),
+.button-secondary:hover:not(:disabled),
+.button-template:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.button-primary:active:not(:disabled),
+.button-secondary:active:not(:disabled),
+.button-template:active:not(:disabled) {
+  transform: translateY(0);
+}
+.wizard-field.is-invalid .wizard-input-wrap input,
+.wizard-input-wrap input[aria-invalid="true"],
+.radio-card.is-invalid,
+.upload-row.is-invalid {
+  border-color: #d14343 !important;
+  box-shadow: 0 0 0 2px rgba(209, 67, 67, .10);
+}
+.wizard-field.is-invalid > span,
+.wizard-field.is-invalid > span i {
+  color: #b42318;
+}
+.field-error {
+  display: block;
+  margin: .35rem 0 0;
+  color: #b42318;
+  font-size: .82rem;
+  line-height: 1.35;
+}
+.upload-error {
+  flex-basis: 100%;
+  margin-left: 3.2rem;
+}
+
+
+
+/* Field focus/error states: style the complete control, never the input/unit seam. */
+.wizard-input-wrap input,
+.wizard-input-wrap input:focus,
+.wizard-input-wrap input:focus-visible {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+.wizard-input-wrap:focus-within {
+  border-color: #356a45;
+  box-shadow: 0 0 0 2px rgba(53, 106, 69, .10);
+}
+
+.wizard-field.is-invalid .wizard-input-wrap,
+.wizard-field.is-invalid .wizard-input-wrap:focus-within {
+  border-color: #c83d35 !important;
+  box-shadow: 0 0 0 2px rgba(200, 61, 53, .10) !important;
+  background: #fff8f7;
+}
+
+.wizard-field.is-invalid .wizard-input-wrap input {
+  background: transparent !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Prevent legacy validation styles from drawing a second border inside the field. */
+.validation-field-invalid .wizard-input-wrap input,
+.validation-field-invalid .wizard-input-wrap input:focus,
+.validation-field-invalid .wizard-input-wrap input:focus-visible {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+
+/* Ensure invalid state is drawn around the whole field (including its unit). */
+.wizard-field.is-invalid .wizard-input-wrap,
+.wizard-field:has(.wizard-input-wrap input[aria-invalid="true"]) .wizard-input-wrap,
+.wizard-input-wrap:has(input[aria-invalid="true"]),
+.validation-field-invalid .wizard-input-wrap,
+.wizard-input-wrap.input-invalid {
+  border: 1px solid #c83d35 !important;
+  outline: 1px solid #c83d35 !important;
+  outline-offset: -1px;
+  box-shadow: 0 0 0 2px rgba(200, 61, 53, .14) !important;
+  background: #fff8f7 !important;
+}
+
+.wizard-field.is-invalid .wizard-input-wrap:focus-within,
+.wizard-field:has(.wizard-input-wrap input[aria-invalid="true"]) .wizard-input-wrap:focus-within,
+.wizard-input-wrap:has(input[aria-invalid="true"]):focus-within,
+.validation-field-invalid .wizard-input-wrap:focus-within {
+  border-color: #c83d35 !important;
+  outline-color: #c83d35 !important;
+  box-shadow: 0 0 0 2px rgba(200, 61, 53, .14) !important;
 }

@@ -81,6 +81,17 @@ const exampleValues = {
 export default function CommunityPage() {
   const { community, setCommunity } = useWizard();
   const [form, setForm] = useState(() => ({ ...community }));
+  const [showErrors, setShowErrors] = useState(false);
+
+  const numericError = (key) => {
+    const value = String(form[key] ?? "").trim().replace(",", ".");
+    if (!value) return "This field is required.";
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return "Enter a valid number (zero or a positive value).";
+    if (["pvLife", "windLife", "batteryLife"].includes(key) && (!Number.isInteger(Number(value)) || Number(value) <= 0)) return "Enter a whole number greater than 0.";
+    return "";
+  };
+  const errors = Object.fromEntries([...groups.flatMap(g => g.fields.map(([key]) => key)), "batteryChargePrice"].map(key => [key, numericError(key)]));
+  const hasErrors = Object.values(errors).some(Boolean) || !rules.some(rule => rule.id === form.p2pRule);
 
   const update = (key, value) => {
     setForm((prev) => ({
@@ -99,9 +110,10 @@ export default function CommunityPage() {
     setForm({...exampleValues});
   };
 
-  const canContinue = count === 10;
+  const canContinue = !hasErrors;
 
   const next = () => {
+    setShowErrors(true);
     if (!canContinue) return false;
     setCommunity({ ...form });
     return true;
@@ -137,6 +149,7 @@ export default function CommunityPage() {
             <div className="wizard-fields three-cols">
               {group.fields.map(
                 ([key, label, unit, placeholder]) => (
+                  <div key={key} className={showErrors && errors[key] ? "validation-field-invalid" : ""}>
                   <Field
                     key={key}
                     label={label}
@@ -145,6 +158,8 @@ export default function CommunityPage() {
                     unit={unit}
                     placeholder={`e.g. ${placeholder}`}
                   />
+                  {showErrors && errors[key] && <p className="field-error">{errors[key]}</p>}
+                  </div>
                 )
               )}
             </div>
@@ -155,6 +170,7 @@ export default function CommunityPage() {
           description="Maximum electricity price at which the battery can charge from the grid."
         >
           <div className="wizard-fields one-col">
+            <div className={showErrors && errors.batteryChargePrice ? "validation-field-invalid" : ""}>
             <Field
               label="Maximum purchase price for charging"
               value={form.batteryChargePrice}
@@ -164,6 +180,8 @@ export default function CommunityPage() {
               unit="€/kWh"
               placeholder="e.g. 0.1677"
             />
+            {showErrors && errors.batteryChargePrice && <p className="field-error">{errors.batteryChargePrice}</p>}
+            </div>
           </div>
         </SectionCard>
       </div>
@@ -204,7 +222,6 @@ export default function CommunityPage() {
         detail="Enter your own values or continue with the example configuration."
         nextTo="/configure/prosumers"
         previousTo="/configure/data"
-        disabled={!canContinue}
         onNext={next}
       />
     </main>

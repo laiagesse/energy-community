@@ -110,6 +110,16 @@ const createInitialForm = () => ({
   tariffDetails: {},
 });
 
+
+function ValidatedField({ invalid = false, error, ...fieldProps }) {
+  return (
+    <div className={invalid ? "validation-field-invalid" : ""}>
+      <Field {...fieldProps} />
+      {invalid && error && <p className="field-error">{error}</p>}
+    </div>
+  );
+}
+
 export function ProsumerFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -132,8 +142,30 @@ export function ProsumerFormPage() {
   const [sellFile, setSellFile] = useState(null);
 
   const [dynamicPriceSource, setDynamicPriceSource] = useState(
-    form.tariffDetails?.priceSource || "ESIOS 2023"
+    form.tariffDetails?.dynamicSource === "upload" ? "upload" : "example"
   );
+  const [showErrors, setShowErrors] = useState(false);
+
+  const numberIsValid = (value, min = 0, max = Infinity) => {
+    const normalized = String(value ?? "").trim().replace(",", ".");
+    return normalized !== "" && /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized) && Number(normalized) >= min && Number(normalized) <= max;
+  };
+  const duplicateId = prosumers.some(item => item.id === String(form.id ?? "").trim() && item.id !== id);
+  const invalidId = !String(form.id ?? "").trim() || duplicateId;
+  const invalidAlpha = !numberIsValid(form.alpha, 0, 1);
+  const invalidPv = !numberIsValid(form.pv);
+  const invalidWind = !numberIsValid(form.wind);
+  const invalidBattery = !numberIsValid(form.battery);
+  const invalidConsumption = consumptionSource === "profile"
+    ? !(form.consumption || "").trim()
+    : !consumptionFile;
+  const requiredPriceValues = tariff === "Fixed"
+    ? [form.tariffDetails?.buy, form.tariffDetails?.sell]
+    : tariff === "Time-of-use"
+      ? periods.flatMap(period => [form.tariffDetails?.[period]?.purchasePrice, form.tariffDetails?.[period]?.sellingPrice])
+      : [];
+  const invalidPrices = requiredPriceValues.some(value => !numberIsValid(value));
+  const invalidDynamicFiles = tariff === "Dynamic" && dynamicPriceSource === "upload" && (!buyFile || !sellFile);
 
   // ------------------------------------------------
   // Form handlers
@@ -193,7 +225,7 @@ export function ProsumerFormPage() {
     setConsumptionFile(null);
     setBuyFile(null);
     setSellFile(null);
-    setDynamicPriceSource("ESIOS 2023");
+    setDynamicPriceSource("example");
     setTariff("Time-of-use");
   };
 
@@ -206,15 +238,10 @@ export function ProsumerFormPage() {
   // ------------------------------------------------
 
   const save = () => {
-    if (
-      !form.id.trim() ||
-      (!(form.consumption || "").trim() && !consumptionFile)
-    ) {
-      window.alert(
-        "Enter an ID and select a profile or upload a consumption file."
-      );
-      return;
-    }
+    setShowErrors(true);
+    const invalid = invalidId || invalidAlpha || invalidPv || invalidWind || invalidBattery ||
+      invalidConsumption || invalidPrices || invalidDynamicFiles;
+    if (invalid) return;
 
     const saved = {
       ...form,
@@ -222,7 +249,9 @@ export function ProsumerFormPage() {
       tariff,
       tariffDetails: {
         ...form.tariffDetails,
-        dynamicSource: tariff === "Dynamic" ? dynamicPriceSource : form.tariffDetails?.dynamicSource,
+        dynamicSource: tariff === "Dynamic"
+          ? (dynamicPriceSource === "example" ? "ESIOS 2023" : "upload")
+          : form.tariffDetails?.dynamicSource,
         buyFile: tariff === "Dynamic" && dynamicPriceSource === "upload" ? buyFile?.name : undefined,
         sellFile: tariff === "Dynamic" && dynamicPriceSource === "upload" ? sellFile?.name : undefined,
       },
@@ -265,21 +294,25 @@ export function ProsumerFormPage() {
 
       <SectionCard title="Identification and share">
         <div className="wizard-fields two-cols">
-        <Field
+        <ValidatedField
           label="Prosumer ID"
           type="text"
           value={form.id}
           onChange={(value) => update("id", value)}
           placeholder={`e.g. P-${String(prosumers.length + 1).padStart(2, "0")}`}
+          invalid={showErrors && invalidId}
+          error={showErrors && invalidId ? (duplicateId ? "This ID is already in use." : "Enter a prosumer ID.") : undefined}
         />
 
-          <Field
+          <ValidatedField
             label="Share of community installations (α)"
             value={form.alpha}
             onChange={(value) => update("alpha", value)}
             placeholder="e.g. 0.200"
             min="0"
             max="1"
+            invalid={showErrors && invalidAlpha}
+            error={showErrors && invalidAlpha ? "Enter a number between 0 and 1." : undefined}
           />
 
           <p className="field-help full-span">
@@ -312,6 +345,7 @@ export function ProsumerFormPage() {
             description="Upload your own hourly consumption data."
           />
         </div>
+        {showErrors && invalidConsumption && consumptionSource === "profile" && <p className="field-error" role="alert">Choose a consumption profile.</p>}
 
         {consumptionSource === "profile" ? (
           <div className="profile-grid">
@@ -333,6 +367,7 @@ export function ProsumerFormPage() {
             title="Hourly consumption in kWh · at least 1 year"
             file={consumptionFile}
             onFile={setConsumptionFile}
+            error={showErrors && invalidConsumption ? "Upload the hourly consumption CSV file." : undefined}
           />
         )}
       </SectionCard>
@@ -342,28 +377,34 @@ export function ProsumerFormPage() {
         description="Actual installed capacity for this prosumer."
       >
         <div className="wizard-fields three-cols">
-          <Field
+          <ValidatedField
             label="Solar PV"
             value={form.pv}
             onChange={(value) => update("pv", value)}
             unit="kW"
             placeholder="e.g. 3.00"
+            invalid={showErrors && invalidPv}
+            error={showErrors && invalidPv ? "Enter a valid non-negative capacity." : undefined}
           />
 
-          <Field
+          <ValidatedField
             label="Wind"
             value={form.wind}
             onChange={(value) => update("wind", value)}
             unit="kW"
             placeholder="e.g. 2.00"
+            invalid={showErrors && invalidWind}
+            error={showErrors && invalidWind ? "Enter a valid non-negative capacity." : undefined}
           />
 
-          <Field
+          <ValidatedField
             label="Battery"
             value={form.battery}
             onChange={(value) => update("battery", value)}
             unit="kWh"
             placeholder="e.g. 5.00"
+            invalid={showErrors && invalidBattery}
+            error={showErrors && invalidBattery ? "Enter a valid non-negative capacity." : undefined}
           />
         </div>
       </SectionCard>
@@ -392,20 +433,24 @@ export function ProsumerFormPage() {
         <div className="tariff-details">
           {tariff === "Fixed" && (
             <div className="wizard-fields two-cols">
-              <Field
+              <ValidatedField
                 label="Purchase price"
                 value={form.tariffDetails?.buy || ""}
                 onChange={(value) => updateTariffDetail("buy", value)}
                 unit="€/kWh"
                 placeholder="e.g. 0.1800"
+                invalid={showErrors && !numberIsValid(form.tariffDetails?.buy)}
+                error={showErrors && !numberIsValid(form.tariffDetails?.buy) ? "Enter a valid non-negative price." : undefined}
               />
 
-              <Field
+              <ValidatedField
                 label="Selling price"
                 value={form.tariffDetails?.sell || ""}
                 onChange={(value) => updateTariffDetail("sell", value)}
                 unit="€/kWh"
                 placeholder="e.g. 0.0800"
+                invalid={showErrors && !numberIsValid(form.tariffDetails?.sell)}
+                error={showErrors && !numberIsValid(form.tariffDetails?.sell) ? "Enter a valid non-negative price." : undefined}
               />
             </div>
           )}
@@ -417,13 +462,15 @@ export function ProsumerFormPage() {
                   <h4>{period}</h4>
 
                   <div className="wizard-fields two-cols">
-                    <Field
+                    <ValidatedField
                       label="Purchase price"
                       value={form.tariffDetails?.[period]?.purchasePrice || ""}
                       onChange={(value) =>
                         updateTariffDetail(period, value, "purchasePrice")
                       }
                       unit="€/kWh"
+                      invalid={showErrors && !numberIsValid(form.tariffDetails?.[period]?.purchasePrice)}
+                      error={showErrors && !numberIsValid(form.tariffDetails?.[period]?.purchasePrice) ? "Enter a valid non-negative price." : undefined}
                       placeholder={
                         period === "Off-peak"
                           ? "e.g. 0.1200"
@@ -433,13 +480,15 @@ export function ProsumerFormPage() {
                       }
                     />
 
-                    <Field
+                    <ValidatedField
                       label="Selling price"
                       value={form.tariffDetails?.[period]?.sellingPrice || ""}
                       onChange={(value) =>
                         updateTariffDetail(period, value, "sellingPrice")
                       }
                       unit="€/kWh"
+                      invalid={showErrors && !numberIsValid(form.tariffDetails?.[period]?.sellingPrice)}
+                      error={showErrors && !numberIsValid(form.tariffDetails?.[period]?.sellingPrice) ? "Enter a valid non-negative price." : undefined}
                       placeholder={
                         period === "Off-peak"
                           ? "e.g. 0.0700"
@@ -460,23 +509,30 @@ export function ProsumerFormPage() {
                 title="Purchase price"
                 file={buyFile}
                 onFile={(file) => { setBuyFile(file); if (file) setDynamicPriceSource("upload"); }}
+                error={showErrors && invalidDynamicFiles && !buyFile ? "Upload the purchase-price CSV." : undefined}
               />
 
               <UploadRow
                 title="Selling price"
                 file={sellFile}
                 onFile={(file) => { setSellFile(file); if (file) setDynamicPriceSource("upload"); }}
+                error={showErrors && invalidDynamicFiles && !sellFile ? "Upload the selling-price CSV." : undefined}
               />
 
               <button
                 type="button"
-                className={`button-secondary dynamic-example-button ${
+                className={`button-secondary dynamic-example-button radio-card ${
                   dynamicPriceSource === "example" ? "selected" : ""
                 }`}
+                aria-pressed={dynamicPriceSource === "example"}
                 onClick={() => {
-                  setDynamicPriceSource("example");
-                  setBuyFile(null);
-                  setSellFile(null);
+                  if (dynamicPriceSource === "example") {
+                    setDynamicPriceSource("upload");
+                  } else {
+                    setDynamicPriceSource("example");
+                    setBuyFile(null);
+                    setSellFile(null);
+                  }
                 }}
               >
                 Use example prices (ESIOS 2023)
@@ -485,12 +541,6 @@ export function ProsumerFormPage() {
           )}
         </div>
       </SectionCard>
-
-
-      {/* -------------------------------------------- */}
-      {/* Form actions */}
-      {/* -------------------------------------------- */}
-
       <div className="form-actions">
         <button
           className="button-secondary"
@@ -524,6 +574,7 @@ export default function ProsumersPage() {
   const navigate = useNavigate();
   const { prosumers, setProsumers } = useWizard();
   const [bulkCSVFile, setBulkCSVFile] = useState(null);
+  const [showErrors, setShowErrors] = useState(false);
 
   // Populate the example community when this step is first opened and no members exist.
   useEffect(() => {
@@ -558,6 +609,20 @@ export default function ProsumersPage() {
   ).length;
 
   const validAllocation = Math.abs(alpha - 1) < 0.001;
+  const validProsumerRows = prosumers.every((prosumer, index) => {
+    const numeric = key => {
+      const value = String(prosumer[key] ?? "").trim().replace(",", ".");
+      return value !== "" && /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) && Number(value) >= 0;
+    };
+    const idsUnique = prosumers.every((other, otherIndex) => otherIndex === index || other.id !== prosumer.id);
+    return Boolean(prosumer.id?.trim()) && idsUnique && numeric("alpha") && Number(String(prosumer.alpha).replace(",", ".")) <= 1 &&
+      numeric("pv") && numeric("wind") && numeric("battery") && Boolean(prosumer.consumption?.trim());
+  });
+  const nextOverview = () => {
+    setShowErrors(true);
+    if (!prosumers.length || !validAllocation || !validProsumerRows) return false;
+    navigate("/configure/alternatives");
+  };
 
   // Update a field directly from the community table.
   const updateProsumer = (id, key, value) => {
@@ -681,7 +746,7 @@ export default function ProsumersPage() {
                 <tr key={prosumer.id}>
                   <td>
                     <input
-                      className="prosumer-inline-input prosumer-id-input"
+                      className={`prosumer-inline-input prosumer-id-input ${showErrors && !prosumer.id?.trim() ? "input-invalid" : ""}`}
                       aria-label={`ID for ${prosumer.id}`}
                       value={prosumer.id}
                       onChange={(event) => updateProsumer(prosumer.id, "id", event.target.value)}
@@ -690,7 +755,7 @@ export default function ProsumersPage() {
 
                   <td>
                     <input
-                      className="prosumer-inline-input prosumer-number-input"
+                      className={`prosumer-inline-input prosumer-number-input ${showErrors && (!String(prosumer.alpha ?? "").trim() || !Number.isFinite(Number(String(prosumer.alpha).replace(",", "."))) || Number(String(prosumer.alpha).replace(",", ".")) < 0 || Number(String(prosumer.alpha).replace(",", ".")) > 1) ? "input-invalid" : ""}`}
                       aria-label={`Share for ${prosumer.id}`}
                       inputMode="decimal"
                       value={prosumer.alpha ?? ""}
@@ -706,7 +771,7 @@ export default function ProsumersPage() {
 
                   <td>
                     <input
-                      className="prosumer-inline-input prosumer-number-input"
+                      className={`prosumer-inline-input prosumer-number-input ${showErrors && (!String(prosumer.pv ?? "").trim() || !Number.isFinite(Number(String(prosumer.pv).replace(",", "."))) || Number(String(prosumer.pv).replace(",", ".")) < 0) ? "input-invalid" : ""}`}
                       aria-label={`Solar PV for ${prosumer.id}`}
                       inputMode="decimal"
                       value={prosumer.pv ?? ""}
@@ -715,7 +780,7 @@ export default function ProsumersPage() {
                   </td>
                   <td>
                     <input
-                      className="prosumer-inline-input prosumer-number-input"
+                      className={`prosumer-inline-input prosumer-number-input ${showErrors && (!String(prosumer.wind ?? "").trim() || !Number.isFinite(Number(String(prosumer.wind).replace(",", "."))) || Number(String(prosumer.wind).replace(",", ".")) < 0) ? "input-invalid" : ""}`}
                       aria-label={`Wind for ${prosumer.id}`}
                       inputMode="decimal"
                       value={prosumer.wind ?? ""}
@@ -724,7 +789,7 @@ export default function ProsumersPage() {
                   </td>
                   <td>
                     <input
-                      className="prosumer-inline-input prosumer-number-input"
+                      className={`prosumer-inline-input prosumer-number-input ${showErrors && (!String(prosumer.battery ?? "").trim() || !Number.isFinite(Number(String(prosumer.battery).replace(",", "."))) || Number(String(prosumer.battery).replace(",", ".")) < 0) ? "input-invalid" : ""}`}
                       aria-label={`Battery for ${prosumer.id}`}
                       inputMode="decimal"
                       value={prosumer.battery ?? ""}
@@ -768,6 +833,7 @@ export default function ProsumersPage() {
       {/* Wizard navigation */}
       {/* -------------------------------------------- */}
 
+      {showErrors && (!prosumers.length || !validAllocation || !validProsumerRows) && <p className="validation-summary" role="alert">Review the highlighted issues: each member needs a unique ID, valid non-negative numeric values, consumption data, and all α shares must add up to 1.00.</p>}
       <DataFooter
         step={3}
         status={
@@ -778,11 +844,7 @@ export default function ProsumersPage() {
         detail={`Sum α = ${alpha.toFixed(2).replace(".", ",")}`}
         nextTo="/configure/alternatives"
         previousTo="/configure/community"
-        disabled={
-          !prosumers.length ||
-          !validAllocation ||
-          complete !== prosumers.length
-        }
+        onNext={nextOverview}
       />
     </main>
   );
