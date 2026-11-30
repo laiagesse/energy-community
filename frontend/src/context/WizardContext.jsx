@@ -21,9 +21,20 @@ export function WizardProvider({ children }) {
     initialProsumer("P-05", "0.200", "Retired couple", "0.35", "0.37", "0", "Dynamic"),
   ]);
   const [alternatives, setAlternatives] = useState({
-    seasons: true, p2p: true, pv: true, wind: false, battery: true, price: false, consumption: false,
+    seasons: true,
+    p2p: true,
+    pv: true,
+    wind: false,
+    battery: true,
+    tariff: false,
+    consumption: false,
     selectedSeasons: ["Winter", "Spring", "Summer", "Autumn"],
-    selectedP2P: ["market", "one-price"],
+    selectedP2P: ["market", "environmental"],
+    pvAlternatives: null,
+    windAlternatives: null,
+    batteryAlternatives: null,
+    tariffVariation: { direction: "increase", pct: "15" },
+    consumptionVariation: { direction: "increase", pct: "15" },
   });
   const value = useMemo(() => ({ data, setData, community, setCommunity, prosumers, setProsumers, alternatives, setAlternatives }), [data, community, prosumers, alternatives]);
   return <WizardContext.Provider value={value}>{children}</WizardContext.Provider>;
