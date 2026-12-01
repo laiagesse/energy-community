@@ -110,6 +110,51 @@ const createInitialForm = () => ({
   tariffDetails: {},
 });
 
+async function parseProsumerImport(file) {
+  const rows = (await file.text())
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map((line) => line.split(",").map((value) => value.trim()));
+  const expectedHeaders = ["Prosumer ID", "alpha", "MPW_PV", "MPW_WT", "ME_B", "pw_pv", "pw_wt", "ic_B", "tariff"];
+  if (rows.length < 2 || rows[0].join("|") !== expectedHeaders.join("|")) {
+    throw new Error(`Use the provided template with these headers: ${expectedHeaders.join(", ")}.`);
+  }
+  const tariffNames = { "1": "Fixed", "2": "Time-of-use", "3": "Dynamic" };
+  const imported = rows.slice(1).map((row, index) => {
+    if (row.length !== expectedHeaders.length) throw new Error(`Row ${index + 2} must contain ${expectedHeaders.length} columns.`);
+    const [id, alpha, maxPv, maxWind, maxBattery, pv, wind, battery, tariffCode] = row;
+    if (!id || !tariffNames[tariffCode]) throw new Error(`Row ${index + 2} has an invalid ID or tariff code.`);
+    const values = [alpha, maxPv, maxWind, maxBattery, pv, wind, battery];
+    if (values.some((value) => value === "" || !Number.isFinite(Number(value)) || Number(value) < 0)) {
+      throw new Error(`Row ${index + 2} contains an invalid numeric value.`);
+    }
+    return {
+      id,
+      alpha,
+      MPW_PV: maxPv,
+      MPW_WT: maxWind,
+      ME_B: maxBattery,
+      consumption: profiles[index % profiles.length],
+      pv,
+      wind,
+      battery,
+      tariff: tariffNames[tariffCode],
+      tariffDetails: tariffNames[tariffCode] === "Fixed"
+        ? { buy: "0.1699", sell: "0.0800" }
+        : tariffNames[tariffCode] === "Time-of-use"
+          ? {
+              "Off-peak": { purchasePrice: "0.1279", sellingPrice: "0.0700" },
+              "Mid-peak": { purchasePrice: "0.1677", sellingPrice: "0.0800" },
+              Peak: { purchasePrice: "0.2186", sellingPrice: "0.1000" },
+            }
+          : { dynamicSource: "ESIOS 2023" },
+    };
+  });
+  if (imported.length > 1000) throw new Error("The backend supports at most 1,000 prosumers.");
+  return imported;
+}
+
 
 function ValidatedField({ invalid = false, error, ...fieldProps }) {
   return (
@@ -123,26 +168,28 @@ function ValidatedField({ invalid = false, error, ...fieldProps }) {
 export function ProsumerFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { prosumers, setProsumers } = useWizard();
+  const { prosumers, setProsumers, prosumerDrafts, setProsumerDrafts } = useWizard();
 
   const existing = prosumers.find((prosumer) => prosumer.id === id);
+  const draftKey = id || "new";
+  const savedDraft = prosumerDrafts[draftKey];
 
   // Form state
   const [form, setForm] = useState(() =>
-    existing ? { ...existing } : createInitialForm(prosumers)
+    savedDraft?.form || (existing ? { ...existing } : createInitialForm(prosumers))
   );
   const [consumptionSource, setConsumptionSource] = useState(
-    form.consumption?.endsWith(".csv") ? "csv" : "profile"
+    savedDraft?.consumptionSource || (form.consumption?.endsWith(".csv") ? "csv" : "profile")
   );
-  const [tariff, setTariff] = useState(form.tariff || "Dynamic");
+  const [tariff, setTariff] = useState(savedDraft?.tariff || form.tariff || "Dynamic");
 
   // Uploaded files
-  const [consumptionFile, setConsumptionFile] = useState(null);
-  const [buyFile, setBuyFile] = useState(null);
-  const [sellFile, setSellFile] = useState(null);
+  const [consumptionFile, setConsumptionFile] = useState(savedDraft?.consumptionFile || form.consumptionFile || null);
+  const [buyFile, setBuyFile] = useState(savedDraft?.buyFile || form.buyFile || null);
+  const [sellFile, setSellFile] = useState(savedDraft?.sellFile || form.sellFile || null);
 
   const [dynamicPriceSource, setDynamicPriceSource] = useState(
-    form.tariffDetails?.dynamicSource === "upload" ? "upload" : "example"
+    savedDraft?.dynamicPriceSource || (form.tariffDetails?.dynamicSource === "upload" ? "upload" : "example")
   );
   const [showErrors, setShowErrors] = useState(false);
 
@@ -166,6 +213,21 @@ export function ProsumerFormPage() {
       : [];
   const invalidPrices = requiredPriceValues.some(value => !numberIsValid(value));
   const invalidDynamicFiles = tariff === "Dynamic" && dynamicPriceSource === "upload" && (!buyFile || !sellFile);
+
+  useEffect(() => {
+    setProsumerDrafts((previous) => ({
+      ...previous,
+      [draftKey]: {
+        form,
+        consumptionSource,
+        tariff,
+        consumptionFile,
+        buyFile,
+        sellFile,
+        dynamicPriceSource,
+      },
+    }));
+  }, [draftKey, form, consumptionSource, tariff, consumptionFile, buyFile, sellFile, dynamicPriceSource, setProsumerDrafts]);
 
   // ------------------------------------------------
   // Form handlers
@@ -245,7 +307,10 @@ export function ProsumerFormPage() {
 
     const saved = {
       ...form,
-      consumption: consumptionFile?.name || form.consumption,
+      consumption: consumptionSource === "csv" ? consumptionFile?.name || "" : form.consumption,
+      consumptionFile: consumptionSource === "csv" ? consumptionFile : null,
+      buyFile,
+      sellFile,
       tariff,
       tariffDetails: {
         ...form.tariffDetails,
@@ -262,6 +327,11 @@ export function ProsumerFormPage() {
         ? prev.map((prosumer) => (prosumer.id === id ? saved : prosumer))
         : [...prev, saved]
     );
+    setProsumerDrafts((previous) => {
+      const next = { ...previous };
+      delete next[draftKey];
+      return next;
+    });
 
     goBack();
   };
@@ -331,7 +401,10 @@ export function ProsumerFormPage() {
             name="consumptionSource"
             value="profile"
             selected={consumptionSource === "profile"}
-            onChange={setConsumptionSource}
+            onChange={(value) => {
+              setConsumptionSource(value);
+              if (value === "profile") update("consumption", "");
+            }}
             title="Example profile"
             description="Real profiles of 1 year."
           />
@@ -340,7 +413,10 @@ export function ProsumerFormPage() {
             name="consumptionSource"
             value="csv"
             selected={consumptionSource === "csv"}
-            onChange={setConsumptionSource}
+            onChange={(value) => {
+              setConsumptionSource(value);
+              if (value === "csv") update("consumption", "");
+            }}
             title="Upload my CSV"
             description="Upload your own hourly consumption data."
           />
@@ -367,7 +443,8 @@ export function ProsumerFormPage() {
             title="Hourly consumption in kWh · at least 1 year"
             file={consumptionFile}
             onFile={setConsumptionFile}
-            error={showErrors && invalidConsumption ? "Upload the hourly consumption CSV file." : undefined}
+            templateUrl="/templates/consumption.csv"
+            error={showErrors && invalidConsumption ? "Upload the consumption CSV file." : undefined}
           />
         )}
       </SectionCard>
@@ -509,6 +586,7 @@ export function ProsumerFormPage() {
                 title="Purchase price"
                 file={buyFile}
                 onFile={(file) => { setBuyFile(file); if (file) setDynamicPriceSource("upload"); }}
+                templateUrl="/templates/price.csv"
                 error={showErrors && invalidDynamicFiles && !buyFile ? "Upload the purchase-price CSV." : undefined}
               />
 
@@ -516,9 +594,9 @@ export function ProsumerFormPage() {
                 title="Selling price"
                 file={sellFile}
                 onFile={(file) => { setSellFile(file); if (file) setDynamicPriceSource("upload"); }}
+                templateUrl="/templates/price.csv"
                 error={showErrors && invalidDynamicFiles && !sellFile ? "Upload the selling-price CSV." : undefined}
               />
-
               <button
                 type="button"
                 className={`button-secondary dynamic-example-button radio-card ${
@@ -573,8 +651,9 @@ export function ProsumerFormPage() {
 export default function ProsumersPage() {
   const navigate = useNavigate();
   const { prosumers, setProsumers } = useWizard();
-  const [bulkCSVFile, setBulkCSVFile] = useState(null);
   const [showErrors, setShowErrors] = useState(false);
+  const { bulkProsumerFile, setBulkProsumerFile } = useWizard();
+  const [bulkImportError, setBulkImportError] = useState("");
 
   // Populate the example community when this step is first opened and no members exist.
   useEffect(() => {
@@ -700,14 +779,20 @@ export default function ProsumersPage() {
       >
         <UploadRow
           title="Prosumer data · CSV file"
-          file={bulkCSVFile}
-          onFile={(file) => {
-            setBulkCSVFile(file || null);
-            if (file) {
-              window.alert(`File selected: ${file.name}. Import will be connected to the backend.`);
+          file={bulkProsumerFile}
+          onFile={async (file) => {
+            setBulkProsumerFile(file || null);
+            setBulkImportError("");
+            if (!file) return;
+            try {
+              setProsumers(await parseProsumerImport(file));
+            } catch (error) {
+              setBulkImportError(error.message);
             }
           }}
+          templateUrl="/templates/prosumer_configuration.csv"
         />
+        {bulkImportError && <p className="field-error" role="alert">{bulkImportError}</p>}
       </SectionCard>
 
       {/* -------------------------------------------- */}

@@ -1,8 +1,10 @@
+import json
 from typing import Dict, List, Optional, Union, Any
 from enum import Enum
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, HTTPException, Request
+from pydantic import BaseModel, Field, ValidationError
 from fastapi.responses import FileResponse
+from starlette.datastructures import UploadFile
 from services.results_service import (
     get_experiments,
     get_experiment_community_kpis,
@@ -10,6 +12,14 @@ from services.results_service import (
     list_simulations,
 )
 from fastapi.middleware.cors import CORSMiddleware
+from services.wizard_simulation_service import (
+    MAX_UPLOAD_SIZE,
+    SimulationBusyError,
+    SimulationInputError,
+    get_simulation_status,
+    start_simulation,
+    validate_upload_name,
+)
 
 app = FastAPI(
     title="Renewable Energy Community Digital Twin API",
@@ -334,6 +344,13 @@ class SimulationRequest(BaseModel):
     monte_carlo: MonteCarloSettings
 
 
+class WizardSimulationRequest(BaseModel):
+    data: Dict[str, Any]
+    community: Dict[str, Any]
+    prosumers: List[Dict[str, Any]] = Field(..., min_length=1, max_length=1000)
+    alternatives: Dict[str, Any]
+
+
 # OUTPUT MODELS
 
 class HealthStatus(BaseModel):
@@ -353,9 +370,15 @@ class SimulationCreatedResponse(BaseModel):
     status: SimulationStatus
 
 
+class WizardSimulationCreatedResponse(BaseModel):
+    simulation_id: str
+    status: SimulationStatus
+
+
 class SimulationStatusResponse(BaseModel):
     simulation_id: str
     status: SimulationStatus
+    result_id: Optional[str] = None
     current_experiment: Optional[int] = None
     total_experiments: Optional[int] = None
     progress_percentage: Optional[float] = None
@@ -413,6 +436,103 @@ def health_check():
     return HealthStatus(
         status="ok"
     )
+
+
+@app.post(
+    "/simulation/run",
+    response_model=WizardSimulationCreatedResponse,
+    status_code=202,
+    tags=["Simulation"],
+    summary="Launch the community wizard simulation",
+    description=(
+        "Accepts a multipart form with a JSON 'configuration' field and optional CSV uploads. "
+        "The request is executed asynchronously by the existing Digital Twin engine."
+    ),
+)
+async def launch_wizard_simulation(request: Request):
+    form = await request.form()
+    raw_configuration = form.get("configuration")
+    if not isinstance(raw_configuration, str):
+        raise HTTPException(status_code=422, detail="A JSON 'configuration' form field is required.")
+
+    try:
+        configuration = WizardSimulationRequest.model_validate(json.loads(raw_configuration)).model_dump()
+    except (json.JSONDecodeError, ValidationError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    upload_bytes = {}
+    for field_name, value in form.multi_items():
+        if not isinstance(value, UploadFile):
+            continue
+        try:
+            validate_upload_name(field_name, value.filename or "")
+        except SimulationInputError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        contents = await value.read(MAX_UPLOAD_SIZE + 1)
+        if len(contents) > MAX_UPLOAD_SIZE:
+            raise HTTPException(status_code=413, detail=f"{field_name} exceeds the 20 MB file limit.")
+        upload_bytes[field_name] = (value.filename or "upload.csv", contents)
+
+    try:
+        simulation_id = start_simulation(configuration, upload_bytes)
+    except SimulationBusyError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except SimulationInputError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    return {"simulation_id": simulation_id, "status": SimulationStatus.pending}
+
+
+@app.get(
+    "/simulations/{simulation_id}/status",
+    response_model=SimulationStatusResponse,
+    tags=["Simulation"],
+    summary="Get community simulation status",
+)
+def read_wizard_simulation_status(simulation_id: str):
+    status = get_simulation_status(simulation_id)
+    if status is None:
+        raise HTTPException(status_code=404, detail="Simulation not found.")
+    return status
+
+
+@app.get("/simulations")
+def read_simulations():
+    try:
+        return list_simulations()
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.get("/simulations/{simulation_id}/experiments")
+def read_simulation_experiments(simulation_id: str):
+    try:
+        return get_experiments(simulation_id)
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.get("/simulations/{simulation_id}/experiments/{experiment_id}/kpis/community")
+def read_simulation_community_kpis(simulation_id: str, experiment_id: str):
+    try:
+        return get_experiment_community_kpis(simulation_id, experiment_id)
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.get("/simulations/{simulation_id}/experiments/{experiment_id}/kpis/prosumers")
+def read_simulation_prosumer_kpis(simulation_id: str, experiment_id: str):
+    try:
+        return get_experiment_prosumer_kpis(simulation_id, experiment_id)
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
 
 """
 @app.get(

@@ -80,13 +80,14 @@ const exampleValues = {
 
 export default function CommunityPage() {
   const { community, setCommunity } = useWizard();
-  const [form, setForm] = useState(() => ({ ...community }));
   const [showErrors, setShowErrors] = useState(false);
+  const form = community;
 
   const numericError = (key) => {
     const value = String(form[key] ?? "").trim().replace(",", ".");
     if (!value) return "This field is required.";
     if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return "Enter a valid number (zero or a positive value).";
+    if (["pvCost", "windCost", "batteryCost"].includes(key) && Number(value) <= 0) return "Enter a value greater than 0.";
     if (["pvLife", "windLife", "batteryLife"].includes(key) && (!Number.isInteger(Number(value)) || Number(value) <= 0)) return "Enter a whole number greater than 0.";
     return "";
   };
@@ -94,10 +95,7 @@ export default function CommunityPage() {
   const hasErrors = Object.values(errors).some(Boolean) || !rules.some(rule => rule.id === form.p2pRule);
 
   const update = (key, value) => {
-    setForm((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
+    setCommunity((previous) => ({ ...previous, [key]: value }));
   };
 
   const count = Object.entries(form).filter(
@@ -107,7 +105,7 @@ export default function CommunityPage() {
   ).length;
 
   const fillExample = () => {
-    setForm({...exampleValues});
+    setCommunity({ ...exampleValues });
   };
 
   const canContinue = !hasErrors;
@@ -115,7 +113,6 @@ export default function CommunityPage() {
   const next = () => {
     setShowErrors(true);
     if (!canContinue) return false;
-    setCommunity({ ...form });
     return true;
   };
 

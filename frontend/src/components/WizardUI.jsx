@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, Download, FileUp } from "lucide-react";
+import { CheckCircle2, Download, FileUp, Upload } from "lucide-react";
 
 export function RadioCard({
   name, value, selected, onChange, title, description, note, children,
@@ -29,7 +29,10 @@ export function RadioCard({
   );
 }
 
-export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv", disabled = false }) {
+export function UploadRow({
+  title, file, onFile, error, accept = ".csv,text/csv", disabled = false,
+  templateUrl = "/templates/generation.csv",
+}) {
   const inputId = `upload-${String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
     <div className={`upload-row ${error ? "is-invalid" : ""}`}>
@@ -40,6 +43,7 @@ export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv"
       </div>
       {file && <CheckCircle2 className="upload-check" size={18} aria-label="File selected" />}
       <label className={`button-secondary upload-button ${disabled ? "is-disabled" : ""}`} htmlFor={inputId}>
+        <Upload size={14} aria-hidden="true" />
         Upload file
         <input
           id={inputId}
@@ -54,13 +58,9 @@ export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv"
           }}
         />
       </label>
-      <button
-        type="button"
-        className="button-template"
-        onClick={() => window.alert("The CSV template will be available once the final backend format has been defined.")}
-      >
+      <a className="button-template" href={templateUrl} download>
         <Download size={14} aria-hidden="true" /> Download template
-      </button>
+      </a>
       {error && <p className="field-error upload-error" role="alert">{error}</p>}
     </div>
   );
@@ -134,7 +134,12 @@ export function DataFooter({
   const navigate = useNavigate();
   return (
     <footer className="wizard-footer">
-      <button type="button" className="button-secondary" onClick={() => previousTo ? navigate(previousTo) : navigate(-1)}>
+      <button
+        type="button"
+        className="button-secondary"
+        disabled={step <= 1}
+        onClick={() => previousTo ? navigate(previousTo) : navigate(-1)}
+      >
         Previous
       </button>
       <div className="wizard-status" aria-live="polite">
@@ -144,9 +149,9 @@ export function DataFooter({
       <button
         type="button"
         className="button-primary"
-        aria-disabled={false}
-        onClick={() => {
-          const result = onNext?.();
+        disabled={disabled}
+        onClick={async () => {
+          const result = await onNext?.();
           if (result !== false && nextTo) navigate(nextTo);
           else if (!onNext && nextTo) navigate(nextTo);
         }}

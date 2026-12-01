@@ -461,7 +461,8 @@ h1 {
 .button-template {
   display:flex;
   align-items:center;
-  gap:.375rem
+  gap:.375rem;
+  text-decoration:none
 }
 
 .format-info {
@@ -528,7 +529,8 @@ h1 {
   font-weight:600
 }
 
-.button-primary:disabled {
+.button-primary:disabled,
+.button-secondary:disabled {
   opacity:.45;
   cursor:not-allowed
 }
@@ -1577,7 +1579,7 @@ h1 {
 }
 
 .emissions-explainer strong {
-  color: #2f7a4c;
+  color: #211c17;
   font-size: 1rem;
   line-height: 1.4;
 }
@@ -1831,7 +1833,7 @@ h1 {
 .upload-panel-react .format-info { margin-top:1.2rem; }
 .upload-row { flex-wrap:wrap; }
 .upload-file-label { flex:1 1 13.75rem; }
-.upload-button { display:flex;align-items:center; }
+.upload-button { display:flex;align-items:center;gap:.375rem; }
 .upload-button input,.file-picker input,.import-toolbar input { position:absolute;width:0.0625rem;height:0.0625rem;opacity:0;overflow:hidden; }
 .button-template { display:inline-flex;align-items:center;gap:.35rem; }
 .prosumer-summary { display:flex;align-items:center;gap:2rem;background:#eae1cf;border:0.0625rem solid #d9ceb9;border-radius:0.625rem;padding:1rem 1.25rem; }

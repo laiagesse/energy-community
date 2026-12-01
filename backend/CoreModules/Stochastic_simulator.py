@@ -767,7 +767,11 @@ def tariff_per_member(prosumer, time_period, tariff_matrix, BP):
 
 
 
-def create_prosumer_time_matrix_stochastic(num_prosumers, time_periods, prosumer_based_data, load_matrix, solar_m, wind_m, BP_m, SP_m):
+def create_prosumer_time_matrix_stochastic(
+    num_prosumers, time_periods, prosumer_based_data, load_matrix,
+    solar_m, wind_m, BP_m, SP_m, prosumer_buy_prices=None,
+    prosumer_sell_prices=None,
+):
 
     master_matrix = np.zeros((num_prosumers, 6, time_periods))
     
@@ -780,12 +784,41 @@ def create_prosumer_time_matrix_stochastic(num_prosumers, time_periods, prosumer
         master_matrix[p, 1, :] = SP_m
 
         # 2. Buying Price Grid (BP)
-        tariff_types = np.array([[3], [3], [3], [3], [3]])
-        BP_prosumer = np.array([ tariff_per_member(p + 1, t, tariff_types, BP_m) for t in range(time_periods) ])
+        tariff_type = int(prosumer_based_data[7, p])
+        custom_buy = prosumer_buy_prices[p] if prosumer_buy_prices is not None else BP_m
+        custom_sell = prosumer_sell_prices[p] if prosumer_sell_prices is not None else SP_m
+
+        if tariff_type == 1:
+            fixed_buy = prosumer_based_data[8, p] if prosumer_based_data.shape[0] > 8 else 0.1699
+            fixed_sell = prosumer_based_data[9, p] if prosumer_based_data.shape[0] > 9 else SP_m[0]
+            BP_prosumer = np.full(time_periods, fixed_buy)
+            SP_prosumer = np.full(time_periods, fixed_sell)
+        elif tariff_type == 2:
+            hours = np.arange(time_periods) % 24
+            periods = np.where(
+                ((hours >= 10) & (hours < 14)) | ((hours >= 18) & (hours < 22)),
+                2,
+                np.where(
+                    ((hours >= 8) & (hours < 10)) | ((hours >= 14) & (hours < 18)),
+                    1,
+                    0,
+                ),
+            )
+            if prosumer_based_data.shape[0] > 15:
+                BP_prosumer = prosumer_based_data[10 + periods, p]
+                SP_prosumer = prosumer_based_data[13 + periods, p]
+            else:
+                BP_prosumer = np.choose(periods, [0.1279, 0.1677, 0.2186])
+                SP_prosumer = np.full(time_periods, SP_m[0])
+        else:
+            BP_prosumer = np.asarray(custom_buy)
+            SP_prosumer = np.asarray(custom_sell)
+
         master_matrix[p, 2, :] = BP_prosumer
+        master_matrix[p, 1, :] = SP_prosumer
 
         # 3. Price Prosumer (PS)
-        master_matrix[p, 3, :] = (BP_prosumer + SP_m) / 2
+        master_matrix[p, 3, :] = (BP_prosumer + SP_prosumer) / 2
 
         # 4. PV generation
         pw_pv = prosumer_based_data[4, p]

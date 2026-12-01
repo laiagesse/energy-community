@@ -1464,6 +1464,7 @@ def fullfactorial_app(doe_matrix, level_master_dict, number_iterations, prosumer
     grand_corr_matrices_dict =  build_grand_correlation_matrices(master_data_map)
     num_prosumers = prosumer_based_data.shape[1]
     months = list(master_data_map['Solar'])
+    variable_indices = {name: index for index, name in enumerate(master_data_map)}
     n_days_by_month = get_month_day_counts(master_data_map)
     if experiment_timestamp is None:
         experiment_timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
@@ -1500,16 +1501,24 @@ def fullfactorial_app(doe_matrix, level_master_dict, number_iterations, prosumer
             BP_m    = final_simulation_data[month][2].flatten()
             SP_m    = final_simulation_data[month][3].flatten()
             
-            C1_m = final_simulation_data[month][4].flatten()
-            C2_m = final_simulation_data[month][5].flatten()
-            C3_m = final_simulation_data[month][6].flatten()
-            C4_m = final_simulation_data[month][7].flatten()
-            C5_m = final_simulation_data[month][8].flatten()
+            load_matrix = np.vstack([
+                final_simulation_data[month][variable_indices[f'C{p + 1}']].flatten()
+                for p in range(num_prosumers)
+            ])
 
-            load_matrix = np.vstack([C1_m, C2_m, C3_m, C4_m, C5_m])
+            buy_prices = [
+                final_simulation_data[month][variable_indices.get(f'BP{p + 1}', variable_indices['BP'])].flatten()
+                for p in range(num_prosumers)
+            ]
+            sell_prices = [
+                final_simulation_data[month][variable_indices.get(f'SP{p + 1}', variable_indices['SP'])].flatten()
+                for p in range(num_prosumers)
+            ]
             
-            time_based_data, _ = create_prosumer_time_matrix_stochastic(num_prosumers, time_periods,prosumer_based_data,
-                                                                        load_matrix, solar_m, wind_m, BP_m, SP_m)
+            time_based_data, _ = create_prosumer_time_matrix_stochastic(
+                num_prosumers, time_periods, prosumer_based_data, load_matrix,
+                solar_m, wind_m, BP_m, SP_m, buy_prices, sell_prices,
+            )
             time_based_data_dictionary[month] = time_based_data
             solar_m_dictionary[month] = solar_m
             wind_m_dictionary[month] = wind_m

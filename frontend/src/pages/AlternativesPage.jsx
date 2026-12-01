@@ -4,7 +4,20 @@ import { useWizard } from "../context/WizardContext";
 import { SectionCard, DataFooter, DataHeader } from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
 
-const SEASONS = ["Winter", "Spring", "Summer", "Autumn"];
+const MONTHS = [
+  { id: "january", label: "January" },
+  { id: "february", label: "February" },
+  { id: "march", label: "March" },
+  { id: "april", label: "April" },
+  { id: "may", label: "May" },
+  { id: "june", label: "June" },
+  { id: "july", label: "July" },
+  { id: "august", label: "August" },
+  { id: "september", label: "September" },
+  { id: "october", label: "October" },
+  { id: "november", label: "November" },
+  { id: "december", label: "December" },
+];
 
 const P2P_RULES = [
   {
@@ -73,6 +86,26 @@ function buildDefaultRows(communityVal, prosumers, field, count = 2) {
   return rows;
 }
 
+function syncBaseRow(rows, communityVal, prosumers, field, count) {
+  if (!rows) return buildDefaultRows(communityVal, prosumers, field, count);
+  const index = rows.findIndex((row) => row.isBase);
+  if (index < 0) return rows;
+
+  const base = rows[index];
+  const values = prosumers.map((prosumer) => String(prosumer[field] ?? "0"));
+  const community = String(communityVal || "0");
+  if (
+    String(base.community) === community &&
+    base.values.length === values.length &&
+    base.values.every((value, valueIndex) => String(value) === values[valueIndex])
+  ) {
+    return rows;
+  }
+  return rows.map((row, rowIndex) => rowIndex === index
+    ? { ...row, community, values }
+    : row);
+}
+
 export default function AlternativesPage() {
   const { alternatives, setAlternatives, community, prosumers } = useWizard();
 
@@ -81,21 +114,25 @@ export default function AlternativesPage() {
       const next = { ...prev };
       let changed = false;
 
-      if (!prev.pvRows) {
-        next.pvRows = buildDefaultRows(community.communityPv, prosumers, "pv", 2);
+      const pvRows = syncBaseRow(prev.pvRows, community.communityPv, prosumers, "pv", 2);
+      if (pvRows !== prev.pvRows) {
+        next.pvRows = pvRows;
         changed = true;
       }
-      if (!prev.windRows) {
-        next.windRows = buildDefaultRows(community.communityWind, prosumers, "wind", 1);
+      const windRows = syncBaseRow(prev.windRows, community.communityWind, prosumers, "wind", 1);
+      if (windRows !== prev.windRows) {
+        next.windRows = windRows;
         changed = true;
       }
-      if (!prev.batteryRows) {
-        next.batteryRows = buildDefaultRows(
+      const batteryRows = syncBaseRow(
+        prev.batteryRows,
           community.communityBattery,
           prosumers,
           "battery",
           3
         );
+      if (batteryRows !== prev.batteryRows) {
+        next.batteryRows = batteryRows;
         changed = true;
       }
       if (prev.priceVariance === undefined) {
@@ -150,11 +187,11 @@ export default function AlternativesPage() {
 
   const factorMeta = [
     {
-      key: "seasons",
-      title: "Season",
-      summary: alternatives.seasons
-        ? `${alternatives.selectedSeasons.length} seasons`
-        : "Unchanged",
+      key: "months",
+      title: "Months",
+      summary: alternatives.months
+        ? `${alternatives.selectedMonths.length} months`
+        : "All 12 months",
     },
     {
       key: "p2p",
@@ -185,7 +222,7 @@ export default function AlternativesPage() {
       title: "Tariff",
       summary: alternatives.price
         ? priceScenarios.length
-          ? `±${priceVariance}% (${priceScenarios.length})`
+          ? `${priceScenarios.length} alternatives`
           : "Invalid %"
         : "Unchanged",
     },
@@ -194,14 +231,14 @@ export default function AlternativesPage() {
       title: "Consumption",
       summary: alternatives.consumption
         ? consumptionScenarios.length
-          ? `±${consumptionVariance}% (${consumptionScenarios.length})`
+          ? `${consumptionScenarios.length} alternatives`
           : "Invalid %"
         : "Unchanged",
     },
   ];
 
   const totalSimulations =
-    (alternatives.seasons ? alternatives.selectedSeasons.length : 1) *
+    (alternatives.months ? alternatives.selectedMonths.length : 12) *
     (alternatives.p2p ? alternatives.selectedP2P.length : 1) *
     (alternatives.pv ? pvRows.length : 1) *
     (alternatives.wind ? windRows.length : 1) *
@@ -210,7 +247,8 @@ export default function AlternativesPage() {
     (alternatives.consumption ? consumptionScenarios.length : 1);
 
   const formulaParts = [
-    alternatives.seasons && `${alternatives.selectedSeasons.length} seasons`,
+    `${alternatives.months ? alternatives.selectedMonths.length : 12} monthly experiments`,
+    alternatives.months && `${alternatives.selectedMonths.length} months selected`,
     alternatives.p2p && `${alternatives.selectedP2P.length} P2P rules`,
     alternatives.pv && `${pvRows.length} solar PV`,
     alternatives.wind && `${windRows.length} wind`,
@@ -225,6 +263,7 @@ export default function AlternativesPage() {
       : totalSimulations <= 500
       ? { label: "Extensive comparison", cls: "tone-warn" }
       : { label: "Very large comparison", cls: "tone-danger" };
+  const estimatedMinutes = totalSimulations * 2;
 
   const hasInvalidPrice = alternatives.price && priceScenarios.length === 0;
   const hasInvalidConsumption =
@@ -232,7 +271,7 @@ export default function AlternativesPage() {
 
   const isDisabled =
     totalSimulations < 1 ||
-    (alternatives.seasons && !alternatives.selectedSeasons.length) ||
+    (alternatives.months && !alternatives.selectedMonths.length) ||
     (alternatives.p2p && !alternatives.selectedP2P.length) ||
     hasInvalidPrice ||
     hasInvalidConsumption;
@@ -295,36 +334,37 @@ export default function AlternativesPage() {
               {sizeTone.label}
             </span>
             <span className="estimated-time">
-              Estimated time: {Math.max(1, Math.ceil(totalSimulations / 50))}–
-              {Math.max(2, Math.ceil(totalSimulations / 30))} min
+              Estimated time: {estimatedMinutes < 60
+                ? `about ${Math.max(1, Math.ceil(estimatedMinutes))} min`
+                : `about ${(estimatedMinutes / 60).toFixed(1)} h`}
             </span>
           </div>
         </SectionCard>
       </div>
 
       <div className="alternatives-sections">
-        {alternatives.seasons && (
+        {alternatives.months && (
           <SectionCard
-            title="Season"
-            description="Choose the seasons you want to simulate."
+            title="Months"
+            description="Choose the months you want to simulate."
           >
             <div className="check-chip-grid">
-              {SEASONS.map((s) => {
-                const selected = alternatives.selectedSeasons.includes(s);
+              {MONTHS.map((month) => {
+                const selected = alternatives.selectedMonths.includes(month.id);
                 return (
                   <label
-                    key={s}
+                    key={month.id}
                     className={`check-chip ${selected ? "selected" : ""}`}
                   >
                     <input
                       type="checkbox"
                       checked={selected}
-                      onChange={() => toggleListItem("selectedSeasons", s)}
+                      onChange={() => toggleListItem("selectedMonths", month.id)}
                     />
                     <span className="factor-checkbox" aria-hidden="true">
                       {selected && <Check size={11} strokeWidth={3} />}
                     </span>
-                    <span>{s}</span>
+                    <span>{month.label}</span>
                   </label>
                 );
               })}
@@ -387,7 +427,7 @@ export default function AlternativesPage() {
             {alternatives.consumption && (
               <VarianceCard
                 title="Consumption"
-                description="Set a percentage variance to test how higher or lower consumption affects the community."
+                description="Set a percentage variance to test how consumption changes affect the community."
                 fieldLabel="Consumption variance"
                 subject="consumption"
                 value={consumptionVariance}
@@ -434,6 +474,7 @@ export default function AlternativesPage() {
         )}
       </div>
 
+      {totalSimulations > 600 && <p className="validation-summary" role="alert">Reduce the comparison to 600 or fewer monthly experiments before continuing.</p>}
       <DataFooter
         step={4}
         status={`${totalSimulations} simulations ready`}
@@ -488,7 +529,6 @@ function VarianceCard({
       ) : (
         <div className="variance-info-box">
           <div className="variance-info-header">
-            <Info size={14} aria-hidden="true" />
             <span>
               <strong>{scenarios.length} scenarios</strong> will be calculated for{" "}
               {subject}:

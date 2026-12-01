@@ -1,4 +1,5 @@
 
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Pencil } from "lucide-react";
 import { useWizard } from "../context/WizardContext";
@@ -8,6 +9,20 @@ import {
   DataHeader
 } from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
+import { api } from "../api/api";
+
+function formatTariff(prosumer) {
+  const details = prosumer.tariffDetails || {};
+  if (prosumer.tariff === "Fixed") {
+    return `Fixed · buy ${details.buy || "—"} / sell ${details.sell || "—"} €/kWh`;
+  }
+  if (prosumer.tariff === "Time-of-use") {
+    return `Time-of-use · peak buy ${details.Peak?.purchasePrice || "—"} / sell ${details.Peak?.sellingPrice || "—"} €/kWh`;
+  }
+  return details.dynamicSource === "upload"
+    ? "Dynamic · custom hourly CSV"
+    : "Dynamic · ESIOS example prices";
+}
 
 export default function ReviewPage() {
   const navigate = useNavigate();
@@ -18,14 +33,39 @@ export default function ReviewPage() {
     prosumers,
     alternatives
   } = useWizard();
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const simulate = async () => {
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      const { simulation_id: simulationId } = await api.startSimulation({
+        data,
+        community,
+        prosumers,
+        alternatives,
+      });
+      navigate(`/simulation/${encodeURIComponent(simulationId)}`);
+      return false;
+    } catch (error) {
+      setSubmitError(error.message);
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const active = [
-    alternatives.seasons &&
-      `${alternatives.selectedSeasons.length} seasons`,
+    alternatives.months &&
+      `${alternatives.selectedMonths.length} months`,
     alternatives.p2p &&
       `${alternatives.selectedP2P.length} rules`,
-    alternatives.pv && "3 solar PV alternatives",
-    alternatives.battery && "4 battery alternatives"
+    alternatives.pv && `${alternatives.pvRows?.length || 3} solar PV alternatives`,
+    alternatives.wind && `${alternatives.windRows?.length || 2} wind alternatives`,
+    alternatives.battery && `${alternatives.batteryRows?.length || 4} battery alternatives`,
+    alternatives.price && "tariff variation",
+    alternatives.consumption && "consumption variation",
   ].filter(Boolean);
 
   const alpha = prosumers.reduce(
@@ -35,14 +75,17 @@ export default function ReviewPage() {
   );
 
   const simulations =
-    (alternatives.seasons
-      ? alternatives.selectedSeasons.length
-      : 1) *
+    (alternatives.months
+      ? alternatives.selectedMonths.length
+      : 12) *
     (alternatives.p2p
       ? alternatives.selectedP2P.length
       : 1) *
-    (alternatives.pv ? 3 : 1) *
-    (alternatives.battery ? 4 : 1);
+    (alternatives.pv ? alternatives.pvRows?.length || 3 : 1) *
+    (alternatives.wind ? alternatives.windRows?.length || 2 : 1) *
+    (alternatives.battery ? alternatives.batteryRows?.length || 4 : 1) *
+    (alternatives.price ? 3 : 1) *
+    (alternatives.consumption ? 3 : 1);
 
   return <main className="page-width">
     <DataHeader
@@ -97,6 +140,10 @@ export default function ReviewPage() {
       <ReviewRows
         rows={[
           [
+            "Community PV / wind / battery capacity",
+            `${community.communityPv || "—"} kW · ${community.communityWind || "—"} kW · ${community.communityBattery || "—"} kWh`
+          ],
+          [
             "Solar PV / wind / battery cost",
             `${community.pvCost || "—"} · ${community.windCost || "—"} €/kW · ${community.batteryCost || "—"} €/kWh`
           ],
@@ -112,7 +159,8 @@ export default function ReviewPage() {
               social: "Social priority",
               environmental: "Environmental priority"
             }[community.p2pRule]
-          ]
+          ],
+          ["Battery charging threshold", `${community.batteryChargePrice || "—"} €/kWh`]
         ]}
       />
     </SectionCard>
@@ -134,7 +182,9 @@ export default function ReviewPage() {
           <thead>
             <tr>
               <th>ID</th>
+              <th>SHARE (α)</th>
               <th>CONSUMPTION</th>
+              <th>PV / WIND / BATTERY</th>
               <th>TARIFF</th>
             </tr>
           </thead>
@@ -145,8 +195,10 @@ export default function ReviewPage() {
                 <td>
                   <strong>{p.id}</strong>
                 </td>
+                <td>{p.alpha}</td>
                 <td>{p.consumption || "Pending"}</td>
-                <td>{p.tariff}</td>
+                <td>{p.pv || "0"} kW / {p.wind || "0"} kW / {p.battery || "0"} kWh</td>
+                <td>{formatTariff(p)}</td>
               </tr>
             ))}
           </tbody>
@@ -174,10 +226,12 @@ export default function ReviewPage() {
       <ReviewRows
         rows={[
           [
-            "Season",
-            alternatives.seasons
-              ? `${alternatives.selectedSeasons.length} seasons`
-              : "Unchanged"
+            "Months",
+            alternatives.months
+              ? alternatives.selectedMonths
+                  .map((month) => month.charAt(0).toUpperCase() + month.slice(1))
+                  .join(", ")
+              : "All 12 months"
           ],
           [
             "P2P sharing rule",
@@ -192,21 +246,19 @@ export default function ReviewPage() {
               : "Unchanged"
           ],
           [
+            "Wind",
+            alternatives.wind
+              ? `${alternatives.windRows?.length || 2} alternatives`
+              : "Unchanged"
+          ],
+          [
             "Battery",
             alternatives.battery
-              ? "4 alternatives"
+              ? `${alternatives.batteryRows?.length || 4} alternatives`
               : "Unchanged"
-          ]
-        ]}
-      />
-    </SectionCard>
-
-    <SectionCard title="Reliability">
-      <ReviewRows
-        rows={[
-          ["Method", "With uncertainty margin"],
-          ["Simulations per scenario", "200"],
-          ["Days per season", "31"]
+          ],
+          ["Tariff", alternatives.price ? `±${alternatives.priceVariance}%` : "Unchanged"],
+          ["Consumption", alternatives.consumption ? `±${alternatives.consumptionVariance}%` : "Unchanged"]
         ]}
       />
     </SectionCard>
@@ -226,17 +278,15 @@ export default function ReviewPage() {
       </div>
     </div>
 
+    {submitError && <p className="validation-summary" role="alert">{submitError}</p>}
     <DataFooter
       step={5}
       status="Ready to run the simulation"
       detail={`${simulations} scenarios · data reviewed`}
       nextLabel="Simulate community"
       previousTo="/configure/alternatives"
-      onNext={() =>
-        window.alert(
-          "Your configuration is ready. Connecting it to the backend simulation process is the next integration step."
-        )
-      }
+      onNext={simulate}
+      disabled={submitting}
     />
   </main>
 }

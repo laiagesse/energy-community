@@ -7,6 +7,8 @@ const initialProsumer = (id, alpha, consumption, pv, wind, battery, tariff) => (
 
 export function WizardProvider({ children }) {
   const [data, setData] = useState({ source: "example", solarFile: null, windFile: null });
+  const [prosumerDrafts, setProsumerDrafts] = useState({});
+  const [bulkProsumerFile, setBulkProsumerFile] = useState(null);
   const [community, setCommunity] = useState({
     pvCost: "", windCost: "", batteryCost: "",
     pvLife: "", windLife: "", batteryLife: "",
@@ -21,14 +23,17 @@ export function WizardProvider({ children }) {
     initialProsumer("P-05", "0.200", "Retired couple", "0.35", "0.37", "0", "Dynamic"),
   ]);
   const [alternatives, setAlternatives] = useState({
-    seasons: true,
+    months: true,
     p2p: true,
     pv: true,
     wind: false,
     battery: true,
     tariff: false,
     consumption: false,
-    selectedSeasons: ["Winter", "Spring", "Summer", "Autumn"],
+    selectedMonths: [
+      "january", "february", "march", "april", "may", "june",
+      "july", "august", "september", "october", "november", "december",
+    ],
     selectedP2P: ["market", "environmental"],
     pvAlternatives: null,
     windAlternatives: null,
@@ -36,7 +41,11 @@ export function WizardProvider({ children }) {
     tariffVariation: { direction: "increase", pct: "15" },
     consumptionVariation: { direction: "increase", pct: "15" },
   });
-  const value = useMemo(() => ({ data, setData, community, setCommunity, prosumers, setProsumers, alternatives, setAlternatives }), [data, community, prosumers, alternatives]);
+  const value = useMemo(() => ({
+    data, setData, community, setCommunity, prosumers, setProsumers,
+    prosumerDrafts, setProsumerDrafts, bulkProsumerFile, setBulkProsumerFile,
+    alternatives, setAlternatives,
+  }), [data, community, prosumers, prosumerDrafts, bulkProsumerFile, alternatives]);
   return <WizardContext.Provider value={value}>{children}</WizardContext.Provider>;
 }
 export function useWizard() {

@@ -12,6 +12,7 @@ import ReviewPage from "./pages/ReviewPage";
 
 import { WizardProvider } from "./context/WizardContext";
 import SimulationsResultsPage from "./pages/SimulationsResultsPage";
+import SimulationProgressPage from "./pages/SimulationProgressPage";
 
 function Placeholder({ title }) {
   return <div className="page-width placeholder">
@@ -30,6 +31,7 @@ export default function App() {
     <Route path="/configure/prosumers/:id" element={<ProsumerFormPage/>}/>
     <Route path="/configure/alternatives" element={<AlternativesPage/>} />
     <Route path="/configure/review" element={<ReviewPage/>} />
+    <Route path="/simulation/:simulationId" element={<SimulationProgressPage />} />
     <Route path="/results" element={<SimulationsResultsPage/>} />
     <Route path="/results/community" element={<CommunityResultsPage />} />
     <Route path="/results/prosumers" element={<ProsumerResultsPage />} />
