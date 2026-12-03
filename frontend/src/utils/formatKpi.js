@@ -25,6 +25,15 @@ const PERCENTAGE_KPIS = new Set([
   "environmentalImpact",
 ]);
 
+const ALREADY_SCALED_PERCENTAGE_KPIS = new Set(["billReduction"]);
+
+const CARBON_PAYBACK_KPIS = new Set([
+  "carbonPayback",
+  "pvPayback",
+  "wtPayback",
+  "batteryPayback",
+]);
+
 const UNITS = {
   netP2p: " kWh",
   p2pParticipation: " kWh",
@@ -34,16 +43,16 @@ const UNITS = {
   finalBill: " €/month",
   saved: " €/month",
   totalInvested: " €",
-  payback: " months",
+  payback: " years",
   avoidedEmissions: " kg CO₂ eq",
   carbonDebt: " kg CO₂ eq",
-  carbonPayback: " months",
-  paybackPv: " months",
-  paybackWt: " months",
-  paybackBattery: " months",
-  pvPayback: " months",
-  wtPayback: " months",
-  batteryPayback: " months",
+  carbonPayback: " years",
+  paybackPv: " years",
+  paybackWt: " years",
+  paybackBattery: " years",
+  pvPayback: " years",
+  wtPayback: " years",
+  batteryPayback: " years",
 };
 
 const FINANCIAL_PAYBACK_KPIS = new Set([
@@ -63,9 +72,15 @@ export function formatKpiValue(value, key, period) {
       ? 3
       : 1;
 
-  const displayValue = PERCENTAGE_KPIS.has(key)
+  const isFractionalPercentage = PERCENTAGE_KPIS.has(key)
+    && !ALREADY_SCALED_PERCENTAGE_KPIS.has(key);
+  const shouldConvertPaybackToYears = CARBON_PAYBACK_KPIS.has(key)
+    || (FINANCIAL_PAYBACK_KPIS.has(key) && period !== "annual");
+  const displayValue = isFractionalPercentage
     ? value * 100
-    : value;
+    : shouldConvertPaybackToYears
+      ? value / 12
+      : value;
 
   const formatted = new Intl.NumberFormat("en-GB", {
     minimumFractionDigits: decimals,
@@ -73,7 +88,7 @@ export function formatKpiValue(value, key, period) {
   }).format(displayValue);
 
   if (PERCENTAGE_KPIS.has(key)) return `${formatted} %`;
-  if (period === "annual" && FINANCIAL_PAYBACK_KPIS.has(key)) {
+  if (FINANCIAL_PAYBACK_KPIS.has(key) || CARBON_PAYBACK_KPIS.has(key)) {
     return `${formatted} years`;
   }
 

@@ -91,9 +91,9 @@ export const communityKpiSections = [
       },
       {
         id: "carbonPaybackTime",
-        label: "Carbon payback time (months)",
+        label: "Carbon payback time (years)",
         direction: "lower",
-        format: "months"
+        format: "years"
       }
     ]
   },

@@ -54,15 +54,21 @@ export const KPI_META = {
   finalBill: { unit: "€", group: "monthly-euros", scale: 1 },
   saved: { unit: "€", group: "monthly-euros", scale: 1 },
   annualProfit: { unit: "%", group: "period-profit", scale: 100 },
-  payback: { unit: "months", group: "economic-payback", scale: 1 },
-  billReduction: { unit: "%", group: "bill-reduction", scale: 100 },
+  payback: { unit: "years", group: "economic-payback", scale: 1 },
+  paybackPv: { unit: "years", group: "payback-pv", scale: 1 },
+  paybackWt: { unit: "years", group: "payback-wt", scale: 1 },
+  paybackBattery: { unit: "years", group: "payback-battery", scale: 1 },
+  billReduction: { unit: "%", group: "bill-reduction", scale: 1 },
   gainAppropriation: { unit: "%", group: "gain-appropriation", scale: 100 },
   savingsAppropriation: { unit: "%", group: "savings-appropriation", scale: 100 },
   investmentContribution: { unit: "%", group: "investment-contribution", scale: 100 },
   avoidedEmissions: { unit: "kg CO₂ eq", group: "avoided-emissions", scale: 1 },
   environmentalImpact: { unit: "%", group: "environmental-impact", scale: 100 },
   carbonDebt: { unit: "kg CO₂ eq", group: "carbon-debt", scale: 1 },
-  carbonPayback: { unit: "months", group: "carbon-payback", scale: 1 }
+  carbonPayback: { unit: "years", group: "carbon-payback", scale: 1 },
+  pvPayback: { unit: "years", group: "pv-carbon-payback", scale: 1 },
+  wtPayback: { unit: "years", group: "wt-carbon-payback", scale: 1 },
+  batteryPayback: { unit: "years", group: "battery-carbon-payback", scale: 1 }
 };
 
 export function getKpiMeta(key) {

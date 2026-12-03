@@ -3,6 +3,7 @@ import { getKpiMeta } from "../utils/prosumerKpiMeta";
 const COVERAGE_KEYS = ["selfSufficiency", "gridDependency"];
 const DIVERGING_KEYS = ["netP2p", "sharedEnergy"];
 const PAYBACK_KEYS = new Set(["payback", "paybackPv", "paybackWt", "paybackBattery"]);
+const CARBON_PAYBACK_KEYS = new Set(["carbonPayback", "pvPayback", "wtPayback", "batteryPayback"]);
 
 const COVERAGE_SEGMENTS = [
   { key: "own", label: "Self-Sufficiency", color: "#3e7b48" },
@@ -35,8 +36,8 @@ function getCoverage(row) {
   };
 }
 
-function getKpiUnit(key, period) {
-  return period === "annual" && PAYBACK_KEYS.has(key)
+function getKpiUnit(key) {
+  return PAYBACK_KEYS.has(key)
     ? "years"
     : getKpiMeta(key).unit;
 }
@@ -45,10 +46,18 @@ function formatValue(value, key, period) {
   if (value === null) return "—";
   const meta = getKpiMeta(key);
   const scaled = value * meta.scale;
-  return `${scaled.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${getKpiUnit(key, period)}`;
+  const displayValue = CARBON_PAYBACK_KEYS.has(key)
+    ? scaled / 12
+    : PAYBACK_KEYS.has(key) && period !== "annual"
+      ? scaled / 12
+      : scaled;
+  const unit = PAYBACK_KEYS.has(key) || CARBON_PAYBACK_KEYS.has(key)
+    ? "years"
+    : getKpiUnit(key);
+  return `${displayValue.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unit}`;
 }
 
-function CoverageChart({ rows, color }) {
+function CoverageChart({ rows }) {
   return (
     <div className="kpi-chart-rows kpi-coverage-rows">
       <div className="kpi-coverage-axis"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
@@ -63,7 +72,7 @@ function CoverageChart({ rows, color }) {
                   <span
                     key={segment.key}
                     className="kpi-coverage-segment"
-                    style={{ width: `${coverage[segment.key]}%`, backgroundColor: color, opacity: segment.key === "own" ? 1 : segment.key === "grid" ? 0.68 : 0.38 }}
+                    style={{ width: `${coverage[segment.key]}%`, backgroundColor: segment.color }}
                     title={`${segment.label}: ${coverage[segment.key].toFixed(1)}%`}
                   />
                 ))}
@@ -85,11 +94,7 @@ function DivergingChart({ rows, column, period, color }) {
   const niceFraction = [1, 2, 2.5, 5, 10].find(step => step >= fraction) ?? 10;
   const axisStep = niceFraction * magnitude;
   const axisMax = axisStep * 2;
-  const axisFractionDigits = Math.min(
-    6,
-    Math.max(0, -Math.floor(Math.log10(axisStep)) + (niceFraction === 2.5 ? 1 : 0))
-  );
-  const axisTicks = [-axisMax, -axisStep, 0, axisStep, axisMax];
+  const axisTicks = Array.from({ length: 9 }, (_, index) => (index - 4) * axisMax / 4);
 
   return (
     <div className="kpi-diverging-chart" role="group" aria-label={`${column.label} in kilowatt-hours by prosumer`}>
@@ -103,7 +108,7 @@ function DivergingChart({ rows, column, period, color }) {
                 key={`${tick}-${index}`}
                 style={{ left: `${(tick + axisMax) / (axisMax * 2) * 100}%` }}
               >
-                {tick > 0 ? "+" : ""}{tick.toLocaleString(undefined, { maximumFractionDigits: axisFractionDigits })}
+                {tick > 0 ? "+" : ""}{tick.toLocaleString(undefined, { maximumFractionDigits: 6 })}
               </span>
             ))}
           </div>
@@ -115,7 +120,7 @@ function DivergingChart({ rows, column, period, color }) {
           <div className="kpi-diverging-grid-plot">
             {axisTicks.map((tick, index) => (
               <span
-                className={index === 2 ? "is-zero" : ""}
+                className={tick === 0 ? "is-zero" : ""}
                 key={`${tick}-${index}`}
                 style={{ left: `${(tick + axisMax) / (axisMax * 2) * 100}%` }}
               />
@@ -131,7 +136,7 @@ function DivergingChart({ rows, column, period, color }) {
               <strong className="kpi-chart-prosumer">{row.prosumer}</strong>
               <div className="kpi-diverging-plot">
                 <div className="kpi-diverging-track">
-                  <span className="kpi-diverging-bar negative" style={scaled !== null && scaled < 0 ? { width: `${width}%`, backgroundColor: color } : undefined} />
+                  <span className="kpi-diverging-bar negative" style={scaled !== null && scaled < 0 ? { width: `${width}%` } : undefined} />
                   <span className="kpi-diverging-bar positive" style={scaled !== null && scaled > 0 ? { width: `${width}%`, backgroundColor: color } : undefined} />
                 </div>
                 <span className="kpi-chart-value">{formatValue(raw, column.key, period)}</span>
@@ -226,14 +231,14 @@ export default function KpiChartExplorer({ columns, rows, selectedKpis = [], onK
               <span key={segment.key}>
                 <i
                   className="kpi-chart-color"
-                  style={{ backgroundColor: color, opacity: segment.key === "own" ? 1 : segment.key === "grid" ? 0.68 : 0.38 }}
+                  style={{ backgroundColor: segment.color }}
                 />
                 {segment.label}
               </span>
             ))}
           </div>
 
-          <CoverageChart rows={rows} color={color} />
+          <CoverageChart rows={rows} />
         </section>
       ) : (
         <section className="kpi-indicator-chart" key={item.key}>
