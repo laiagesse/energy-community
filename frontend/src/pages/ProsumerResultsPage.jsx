@@ -208,16 +208,16 @@ export default function ProsumerResultsPage() {
       </div>
       <div className="prosumer-selector">
         <div className="prosumer-selector-header">
-          <strong>Selecciona els prosumidors</strong>
+          <strong>Select prosumers</strong>
 
           <span>
-            {activeProsumerNames.length} de {prosumerNames.length} seleccionats
+            {activeProsumerNames.length} of {prosumerNames.length} selected
           </span>
         </div>
 
         <input
           type="text"
-          placeholder="Cerca un prosumidor..."
+          placeholder="Search for a prosumer..."
           value={prosumerSearch}
           onChange={event => setProsumerSearch(event.target.value)}
         />
@@ -227,14 +227,14 @@ export default function ProsumerResultsPage() {
             type="button"
             onClick={() => setSelectedProsumerNames(prosumerNames)}
           >
-            Seleccionar tots
+            Select all
           </button>
 
           <button
             type="button"
             onClick={() => setSelectedProsumerNames([])}
           >
-            Desmarcar tots
+            Deselect all
           </button>
         </div>
 
