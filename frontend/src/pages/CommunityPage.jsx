@@ -83,6 +83,15 @@ export default function CommunityPage() {
   const [showErrors, setShowErrors] = useState(false);
   const form = community;
 
+  const update = (key, value) => {
+    setCommunity((previous) => ({ ...previous, [key]: value }));
+  };
+
+  const fillExample = () => {
+    setCommunity({ ...exampleValues });
+  };
+
+  // verificació fields
   const numericError = (key) => {
     const value = String(form[key] ?? "").trim().replace(",", ".");
     if (!value) return "This field is required.";
@@ -91,29 +100,27 @@ export default function CommunityPage() {
     if (["pvLife", "windLife", "batteryLife"].includes(key) && (!Number.isInteger(Number(value)) || Number(value) <= 0)) return "Enter a whole number greater than 0.";
     return "";
   };
-  const errors = Object.fromEntries([...groups.flatMap(g => g.fields.map(([key]) => key)), "batteryChargePrice"].map(key => [key, numericError(key)]));
-  const hasErrors = Object.values(errors).some(Boolean) || !rules.some(rule => rule.id === form.p2pRule);
+  const errors = Object.fromEntries([
+    ...groups.flatMap(g => g.fields.map(([key]) => key)),
+    "batteryChargePrice"
+  ].map(key => [key, numericError(key)]));
 
-  const update = (key, value) => {
-    setCommunity((previous) => ({ ...previous, [key]: value }));
-  };
+  const hasErrors =
+    Object.values(errors).some(Boolean) ||
+    !rules.some(rule => rule.id === form.p2pRule);
 
+  // nomes mira si es un numero enter pel comentari final
   const count = Object.entries(form).filter(
     ([key, value]) =>
       key !== "p2pRule" && String(value).trim() !== "" &&
       Number.isFinite(Number(value))
   ).length;
 
-  const fillExample = () => {
-    setCommunity({ ...exampleValues });
-  };
-
   const canContinue = !hasErrors;
 
   const next = () => {
     setShowErrors(true);
-    if (!canContinue) return false;
-    return true;
+    return canContinue;
   };
 
   return (

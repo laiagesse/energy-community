@@ -29,28 +29,42 @@ export function RadioCard({
   );
 }
 
-export function UploadRow({
-  title, file, onFile, error, accept = ".csv,text/csv", disabled = false,
-  templateUrl = "/templates/generation.csv",
-}) {
+export function UploadRow({title, file, onFile, error, accept = ".csv,text/csv", disabled = false, templateUrl = "/templates/generation.csv",}) {
   const inputId = `upload-${String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  //url temporal per tornar a descarregar el fitxer
+  const fileUrl = file ? URL.createObjectURL(file) : null;
+
   return (
     <div className={`upload-row ${error ? "is-invalid" : ""}`}>
-      <div className="upload-symbol"><FileUp size={19} aria-hidden="true" /></div>
+      <div className="upload-symbol">
+        <FileUp size={19} />
+      </div>
+
       <div className="upload-file-label">
         <strong>{title}</strong>
-        <span>{file ? file.name : "No file uploaded · pending"}</span>
+
+        {file ? (
+          <a
+            href={fileUrl}
+            download={file.name}
+          >
+            {file.name}
+          </a>
+        ) : (
+          <span>No file uploaded · pending</span>
+        )}
       </div>
-      {file && <CheckCircle2 className="upload-check" size={18} aria-label="File selected" />}
+
+      {file && <CheckCircle2 className="upload-check" size={18} />}
+
       <label className={`button-secondary upload-button ${disabled ? "is-disabled" : ""}`} htmlFor={inputId}>
-        <Upload size={14} aria-hidden="true" />
+        <Upload size={14} />
         Upload file
         <input
           id={inputId}
           type="file"
           accept={accept}
           disabled={disabled}
-          aria-invalid={!!error}
           onChange={event => {
             const selectedFile = event.target.files?.[0];
             if (selectedFile) onFile?.(selectedFile);
@@ -58,13 +72,21 @@ export function UploadRow({
           }}
         />
       </label>
+
       <a className="button-template" href={templateUrl} download>
-        <Download size={14} aria-hidden="true" /> Download template
+        <Download size={14} />
+        Download template
       </a>
-      {error && <p className="field-error upload-error" role="alert">{error}</p>}
+
+      {error && (
+        <p className="field-error upload-error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
+
 
 export function DataHeader({ step, eyebrow = "CONFIGURE SIMULATION", title, description }) {
   return (

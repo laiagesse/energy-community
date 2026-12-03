@@ -13,23 +13,33 @@ export default function DataStartPage() {
   const [showErrors, setShowErrors] = useState(false);
   const [fileErrors, setFileErrors] = useState({});
   
-  ////////////////////////////////////////////////////arreglar
+// Verificació fitxers
   const chooseFile = (kind, file) => {
     if (!file) return;
     let error = "";
-    if (file.size > 20 * 1024 * 1024) error = "The file exceeds the 20 MB limit.";
-    else if (!file.name.toLowerCase().endsWith(".csv")) error = "Please select a .csv file.";
+
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      error = "Please select a .csv file.";
+    }
+    // Guardem o eliminem el missatge d'error
     setFileErrors(prev => ({ ...prev, [kind]: error }));
-    if (error) { kind === "solar" ? setSolarFile(null) : setWindFile(null); return; }
-    kind === "solar" ? setSolarFile(file) : setWindFile(file);
+
+    if (error) {
+      updateData({
+        [kind === "solar" ? "solarFile" : "windFile"]: null
+      });
+      return;
+    }
+    updateData({
+      [kind === "solar" ? "solarFile" : "windFile"]: file
+    });
   };
   
   const count = Number(!!solarFile) + Number(!!windFile);
   const canContinue = source === "example" || count === 2;
   const next = () => {
     setShowErrors(true);
-    if (source === "custom" && (!solarFile || !windFile || fileErrors.solar || fileErrors.wind)) return false;
-    return true;
+    return !(source === "custom" && (!solarFile || !windFile || fileErrors.solar || fileErrors.wind));
   };
   
   return <main className="page-width">
