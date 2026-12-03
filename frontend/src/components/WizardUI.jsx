@@ -138,7 +138,7 @@ export function DataFooter({
         type="button"
         className="button-secondary"
         disabled={step <= 1}
-        onClick={() => previousTo ? navigate(previousTo) : navigate(-1)}
+        onClick={() => previousTo && navigate(previousTo)}
       >
         Previous
       </button>

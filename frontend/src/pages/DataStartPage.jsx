@@ -5,13 +5,15 @@ import StepProgress from "../components/StepProgress";
 
 export default function DataStartPage() {
   const { data, setData } = useWizard();
-  const [showErrors, setShowErrors] = useState(false);
-  const [fileErrors, setFileErrors] = useState({});
   const source = data.source || "example";
   const solarFile = data.solarFile || null;
   const windFile = data.windFile || null;
   const updateData = (updates) => setData((previous) => ({ ...previous, ...updates }));
+
+  const [showErrors, setShowErrors] = useState(false);
+  const [fileErrors, setFileErrors] = useState({});
   
+  ////////////////////////////////////////////////////arreglar
   const chooseFile = (kind, file) => {
     if (!file) return;
     let error = "";
