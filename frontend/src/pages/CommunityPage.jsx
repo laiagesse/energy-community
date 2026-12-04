@@ -80,16 +80,15 @@ const exampleValues = {
 
 export default function CommunityPage() {
   const { community, setCommunity } = useWizard();
-  const [showErrors, setShowErrors] = useState(false);
   const form = community;
-
   const update = (key, value) => {
     setCommunity((previous) => ({ ...previous, [key]: value }));
   };
-
   const fillExample = () => {
     setCommunity({ ...exampleValues });
   };
+
+  const [showErrors, setShowErrors] = useState(false);
 
   // verificació fields
   const numericError = (key) => {
@@ -100,6 +99,7 @@ export default function CommunityPage() {
     if (["pvLife", "windLife", "batteryLife"].includes(key) && (!Number.isInteger(Number(value)) || Number(value) <= 0)) return "Enter a whole number greater than 0.";
     return "";
   };
+  
   const errors = Object.fromEntries([
     ...groups.flatMap(g => g.fields.map(([key]) => key)),
     "batteryChargePrice"
