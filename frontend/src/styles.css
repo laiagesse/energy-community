@@ -31,6 +31,7 @@
   --color-surface-muted: #f1eee8;
   --color-surface-header: #f1ebdf;
   --color-sand: #eae1cf;
+  --color-warning-soft: #fff8ef;
   --color-danger-soft: #fff8f7;
 
   /* Borders */
@@ -1363,6 +1364,11 @@ input:focus-visible {
   transform: translateY(-1px);
 }
 
+.profile-option.selected:hover {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
 .form-actions {
   display: flex;
   align-items: center;
@@ -1445,6 +1451,20 @@ input:focus-visible {
   color: var(--color-warning);
 }
 
+.prosumer-summary-card.allocation-warning {
+  border-color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.prosumer-summary-card.allocation-error {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.prosumer-summary-card .summary-error {
+  color: var(--color-danger);
+}
+
 .prosumer-editable-table th {
   padding: .55rem .6rem;
   background: var(--color-surface-header);
@@ -1489,11 +1509,13 @@ input:focus-visible {
   white-space: nowrap;
 }
 
-.prosumer-detail-button:hover {
+.prosumer-detail-button:hover,
+.prosumer-copy-button:hover {
   background: #f1f5ef;
 }
 
-.prosumer-detail-button {
+.prosumer-detail-button,
+.prosumer-copy-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
