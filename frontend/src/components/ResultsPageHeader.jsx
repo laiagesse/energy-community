@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 export default function ResultsPageHeader({
   subtitle,
   simulationId,
+  simulationName,
   experiments = [],
   loadingExperiments = false,
   period,
@@ -28,7 +29,7 @@ export default function ResultsPageHeader({
 
       <div className="results-heading">
         <div className="results-title-block">
-          <h1>{simulationId}</h1>
+          <h1>{simulationName || simulationId}</h1>
           {subtitle && <p>{subtitle}</p>}
         </div>
 

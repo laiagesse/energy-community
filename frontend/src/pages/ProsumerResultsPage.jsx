@@ -40,6 +40,7 @@ export default function ProsumerResultsPage() {
   const navigate = useNavigate();
   const simulationId = searchParams.get("simulation");
   const [period, setPeriod] = useState("");
+  const [simulationName, setSimulationName] = useState("");
   const [resolvedSimulationId, setResolvedSimulationId] = useState(simulationId || "");
   const [alternative, setAlternative] = useState("");
   const [experiments, setExperiments] = useState([]);
@@ -60,6 +61,7 @@ export default function ProsumerResultsPage() {
       try {
         let selectedSimulation = simulationId;
         if (!selectedSimulation) {
+          setSimulationName("");
           setResolvedSimulationId("");
           setExperiments([]);
           setAlternative("");
@@ -68,6 +70,7 @@ export default function ProsumerResultsPage() {
         }
         const data = await api.getExperiments(selectedSimulation);
         if (!active) return;
+        setSimulationName(data.simulation_name || "");
         setResolvedSimulationId(selectedSimulation);
         setExperiments(data.experiments ?? []);
         setAlternative(current =>
@@ -194,6 +197,7 @@ export default function ProsumerResultsPage() {
     <main className="page-width results-page prosumer-results-page">
       <ResultsPageHeader
         simulationId={resolvedSimulationId}
+        simulationName={simulationName}
         experiments={experiments}
         loadingExperiments={loadingExperiments}
         period={period}

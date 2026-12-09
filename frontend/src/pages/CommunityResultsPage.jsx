@@ -35,6 +35,7 @@ function Legend({ items }) {
 export default function CommunityResultsPage() {
   const [searchParams] = useSearchParams();
   const simulationId = searchParams.get("simulation") || "";
+  const [simulationName, setSimulationName] = useState("");
   const [period, setPeriod] = useState("");
   const [alternative, setAlternative] = useState("");
   const [experiments, setExperiments] = useState([]);
@@ -56,6 +57,7 @@ export default function CommunityResultsPage() {
 
     const fetchExperiments = async () => {
       if (!simulationId) {
+        setSimulationName("");
         setExperiments([]);
         setAlternative("");
         setLoadingExperiments(false);
@@ -64,9 +66,11 @@ export default function CommunityResultsPage() {
         return;
       }
       try {
+        setSimulationName("");
         const data = await api.getExperiments(simulationId);
         if (cancelled) return;
 
+        setSimulationName(data.simulation_name || "");
         const availableExperiments = data.experiments ?? [];
         setExperiments(availableExperiments);
         setAlternative(availableExperiments[0]?.id || "");
@@ -292,6 +296,7 @@ export default function CommunityResultsPage() {
         experiments={experiments}
         loadingExperiments={loadingExperiments}
         simulationId={simulationId}
+        simulationName={simulationName}
         periods={periods}
       /><ResultsTabs />
 
