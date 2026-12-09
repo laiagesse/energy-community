@@ -19,7 +19,12 @@ const LANGUAGES = [
 
 const NAV_ITEMS = [
   { to: "/", label: "Home", icon: Home, end: true },
-  { to: "/configure/data", label: "Configure Simulation", icon: SlidersHorizontal },
+  {
+    to: "/configure/data",
+    label: "Configure Simulation",
+    icon: SlidersHorizontal,
+    matchPrefix: "/configure",
+  },
   { to: "/results", label: "Analyze Results", icon: BarChart3 },
   { to: "/how-it-works", label: "How It Works", icon: Info },
   { to: "/examples", label: "Examples", icon: Layers },
@@ -83,6 +88,15 @@ export default function SiteLayout() {
     setLangOpen(false);
   };
 
+  const getNavLinkClass = (matchPrefix) => ({ isActive }) => {
+    const matchesSection =
+      Boolean(matchPrefix) &&
+      (location.pathname === matchPrefix ||
+        location.pathname.startsWith(`${matchPrefix}/`));
+
+    return isActive || matchesSection ? "active" : undefined;
+  };
+
   return (
     <>
       <header className="site-header">
@@ -93,8 +107,13 @@ export default function SiteLayout() {
           </NavLink>
 
           <nav className="main-nav" aria-label="Main navigation">
-            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-              <NavLink key={to} to={to} end={end}>
+            {NAV_ITEMS.map(({ to, label, icon: Icon, end, matchPrefix }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                className={getNavLinkClass(matchPrefix)}
+              >
                 <span className="nav-icon" aria-hidden="true">
                   <Icon size={16} strokeWidth={1.9} />
                 </span>
@@ -144,12 +163,9 @@ export default function SiteLayout() {
                           <span className="language-code">{lang.code}</span>
                           <span className="language-name">{lang.label}</span>
                           {isSelected && (
-                            <Check
-                              size={14}
-                              strokeWidth={2.5}
-                              className="language-check"
-                              aria-hidden="true"
-                            />
+                            <span className="language-check" aria-hidden="true">
+                              ✓
+                            </span>
                           )}
                         </button>
                       </li>
@@ -181,11 +197,12 @@ export default function SiteLayout() {
           aria-label="Mobile navigation"
           aria-hidden={!menuOpen}
         >
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          {NAV_ITEMS.map(({ to, label, icon: Icon, end, matchPrefix }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
+              className={getNavLinkClass(matchPrefix)}
               tabIndex={menuOpen ? 0 : -1}
               onClick={() => setMenuOpen(false)}
             >
