@@ -1,17 +1,46 @@
-import { useState, useEffect } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import {
+  Home,
+  SlidersHorizontal,
+  BarChart3,
+  Info,
+  Layers,
+  Mail,
+  Globe,
+  ChevronDown,
+  Check,
+} from "lucide-react";
+
+const LANGUAGES = [
+  { code: "EN", label: "English" },
+  { code: "ES", label: "Español" },
+];
+
+const NAV_ITEMS = [
+  { to: "/", label: "Home", icon: Home, end: true },
+  { to: "/configure/data", label: "Configure Simulation", icon: SlidersHorizontal },
+  { to: "/results", label: "Analyze Results", icon: BarChart3 },
+  { to: "/how-it-works", label: "How It Works", icon: Info },
+  { to: "/examples", label: "Examples", icon: Layers },
+  { to: "/contact", label: "Contact", icon: Mail },
+];
 
 export default function SiteLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
+  const [language, setLanguage] = useState(() => {
+    const saved = localStorage.getItem("community-twin-language");
+    return LANGUAGES.some((item) => item.code === saved) ? saved : "EN";
+  });
 
-  const navItems = [
-    { to: "/", label: "Home" },
-    { to: "/configure/data", label: "Configure Simulation" },
-    { to: "/results", label: "Analyze Results" },
-    { to: "/how-it-works", label: "How It Works" },
-    { to: "/examples", label: "Examples" },
-    { to: "/contact", label: "Contact" },
-  ];
+  const langRef = useRef(null);
+  const location = useLocation();
+
+  useEffect(() => {
+    setMenuOpen(false);
+    setLangOpen(false);
+  }, [location.pathname]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -21,56 +50,159 @@ export default function SiteLayout() {
     };
 
     window.addEventListener("resize", handleResize);
-
     handleResize();
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (langRef.current && !langRef.current.contains(event.target)) {
+        setLangOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setLangOpen(false);
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
-      window.removeEventListener("resize", handleResize);
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
 
+  const handleSelectLanguage = (code) => {
+    setLanguage(code);
+    localStorage.setItem("community-twin-language", code);
+    document.documentElement.lang = code.toLowerCase();
+    setLangOpen(false);
+  };
+
   return (
     <>
-      <header className="topbar">
-        <NavLink to="/" className="brand">
-          <span className="brand-icon">E</span>
-          <span>Community Twin</span>
-        </NavLink>
+      <header className="site-header">
+        <div className="topbar">
+          <NavLink to="/" className="brand" end>
+            <span className="brand-icon">E</span>
+            <span>Community Twin</span>
+          </NavLink>
 
-        <nav className="main-nav">
-          {navItems.map((item) => (
-            <NavLink key={item.to} to={item.to}>
-              {item.label}
+          <nav className="main-nav" aria-label="Main navigation">
+            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+              <NavLink key={to} to={to} end={end}>
+                <span className="nav-icon" aria-hidden="true">
+                  <Icon size={16} strokeWidth={1.9} />
+                </span>
+                <span>{label}</span>
+              </NavLink>
+            ))}
+          </nav>
+
+          <div className="topbar-actions">
+            <div className="language-switcher" ref={langRef}>
+              <button
+                className={`language-button ${langOpen ? "open" : ""}`}
+                type="button"
+                aria-label="Select language"
+                aria-haspopup="listbox"
+                aria-expanded={langOpen}
+                onClick={() => {
+                  setLangOpen((prev) => !prev);
+                  setMenuOpen(false);
+                }}
+              >
+                <Globe size={14} strokeWidth={1.9} aria-hidden="true" />
+                <span>{language}</span>
+                <ChevronDown
+                  size={13}
+                  strokeWidth={2}
+                  className="language-chevron"
+                  aria-hidden="true"
+                />
+              </button>
+
+              {langOpen && (
+                <ul
+                  className="language-menu"
+                  role="listbox"
+                  aria-label="Available languages"
+                >
+                  {LANGUAGES.map((lang) => {
+                    const isSelected = lang.code === language;
+                    return (
+                      <li key={lang.code} role="option" aria-selected={isSelected}>
+                        <button
+                          type="button"
+                          className={`language-option ${isSelected ? "selected" : ""}`}
+                          onClick={() => handleSelectLanguage(lang.code)}
+                        >
+                          <span className="language-code">{lang.code}</span>
+                          <span className="language-name">{lang.label}</span>
+                          {isSelected && (
+                            <Check
+                              size={14}
+                              strokeWidth={2.5}
+                              className="language-check"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            <button
+              className={`menu-toggle ${menuOpen ? "open" : ""}`}
+              type="button"
+              aria-label="Toggle navigation menu"
+              aria-expanded={menuOpen}
+              onClick={() => {
+                setMenuOpen((prev) => !prev);
+                setLangOpen(false);
+              }}
+            >
+              <span></span>
+              <span></span>
+              <span></span>
+            </button>
+          </div>
+        </div>
+
+        <nav
+          className={`mobile-nav ${menuOpen ? "visible" : ""}`}
+          aria-label="Mobile navigation"
+          aria-hidden={!menuOpen}
+        >
+          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              tabIndex={menuOpen ? 0 : -1}
+              onClick={() => setMenuOpen(false)}
+            >
+              <span className="nav-icon" aria-hidden="true">
+                <Icon size={17} strokeWidth={1.9} />
+              </span>
+              <span>{label}</span>
             </NavLink>
           ))}
         </nav>
-
-        <button className="language-button" type="button">EN</button>
-
-        <button
-          className={`menu-toggle ${menuOpen ? "open" : ""}`}
-          type="button"
-          aria-label="Toggle navigation menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
       </header>
 
-      <nav className={`mobile-nav ${menuOpen ? "visible" : ""}`}>
-        {navItems.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            onClick={() => setMenuOpen(false)}
-          >
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
+      <div
+        className={`mobile-nav-backdrop ${menuOpen ? "visible" : ""}`}
+        aria-hidden="true"
+        onClick={() => setMenuOpen(false)}
+      />
 
       <Outlet />
     </>
