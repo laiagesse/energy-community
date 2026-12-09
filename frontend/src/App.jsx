@@ -9,6 +9,7 @@ import ProsumerDetailResultsPage from "./pages/ProsumerDetailResultsPage";
 import ProsumersPage, { ProsumerFormPage } from "./pages/ProsumersPage";
 import AlternativesPage from "./pages/AlternativesPage";
 import ReviewPage from "./pages/ReviewPage";
+import CompareSimulationsPage from "./pages/CompareSimulationsPage";
 
 import { WizardProvider } from "./context/WizardContext";
 import SimulationsResultsPage from "./pages/SimulationsResultsPage";
@@ -33,6 +34,7 @@ export default function App() {
     <Route path="/configure/review" element={<ReviewPage/>} />
     <Route path="/simulation/:simulationId" element={<SimulationProgressPage />} />
     <Route path="/results" element={<SimulationsResultsPage/>} />
+    <Route path="/results/compare-simulations" element={<CompareSimulationsPage />} />
     <Route path="/results/community" element={<CommunityResultsPage />} />
     <Route path="/results/prosumers" element={<ProsumerResultsPage />} />
     <Route path="/results/prosumer-detail" element={<ProsumerDetailResultsPage />} />

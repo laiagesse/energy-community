@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import ResultsPageHeader from "../components/ResultsPageHeader";
@@ -57,6 +56,12 @@ function formatKpiValue(value, format) {
         maximumFractionDigits: 1
       }).format(number * 100)}%`;
 
+    case "pp":
+      return `${new Intl.NumberFormat("en-GB", {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+      }).format(number * 100)} pp`;
+
     case "currency":
       return new Intl.NumberFormat("en-GB", {
         style: "currency",
@@ -64,6 +69,12 @@ function formatKpiValue(value, format) {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
       }).format(number);
+
+    case "energy":
+      return `${new Intl.NumberFormat("en-GB", {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+      }).format(number)} kWh`;
 
     case "emissions":
       return `${new Intl.NumberFormat("en-GB", {
@@ -73,15 +84,21 @@ function formatKpiValue(value, format) {
 
     case "years":
       return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
       }).format(number)} years`;
 
     case "months":
       return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
       }).format(number)} months`;
+
+    case "households":
+      return `${new Intl.NumberFormat("en-GB", {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+      }).format(number)} households`;
 
     case "index":
       return new Intl.NumberFormat("en-GB", {
@@ -97,7 +114,7 @@ function formatKpiValue(value, format) {
   }
 }
 
-// Recupera el valor d'una KPI a partir de la clau exacta de l'API.
+// Recupera i normalitza el valor d'una KPI per al període seleccionat.
 function getIndicatorValue(indicator, experimentData, period) {
   if (!experimentData?.periods) return null;
 
@@ -107,7 +124,25 @@ function getIndicatorValue(indicator, experimentData, period) {
 
   if (!selectedPeriod?.kpis) return null;
 
-  return selectedPeriod.kpis[indicator.id]?.value ?? null;
+  if (typeof indicator.getValue === "function") {
+    return indicator.getValue(selectedPeriod.kpis, period);
+  }
+
+  const raw = selectedPeriod.kpis[indicator.id]?.value ?? null;
+  if (raw === null || raw === undefined) return null;
+
+  const number = Number(raw);
+  if (!Number.isFinite(number)) return null;
+
+  if (indicator.alwaysInMonths) {
+    return number / 12;
+  }
+
+  if (indicator.monthsWhenSubAnnual && period.toLowerCase() !== "annual") {
+    return number / 12;
+  }
+
+  return number;
 }
 
 // Determina quin escenari té el millor resultat.
@@ -132,7 +167,7 @@ function bestScenarioIndex(indicator, scenarios, experimentKpis, period) {
     })
     .filter(Boolean);
 
-  if (!values.length) return -1;
+  if (values.length < 2) return -1;
 
   if (indicator.direction === "higher") {
     return values.reduce(
@@ -161,6 +196,7 @@ function bestScenarioIndex(indicator, scenarios, experimentKpis, period) {
 export default function CompareResultsPage() {
   const [searchParams] = useSearchParams();
   const simulationId = searchParams.get("simulation");
+  const [simulationName, setSimulationName] = useState("");
   const [resolvedSimulationId, setResolvedSimulationId] = useState(simulationId || "");
   const [period, setPeriod] = useState("");
   const [alternative, setAlternative] = useState("");
@@ -181,15 +217,12 @@ export default function CompareResultsPage() {
 
   const [selected, setSelected] = useState(defaultSelectedIndicators);
   const [applied, setApplied] = useState(defaultSelectedIndicators);
-  const selectedDimensions = communityKpiSections
-    .filter(section =>
-      section.indicators.some(indicator => selected.includes(indicator.id))
-    )
-    .map(section => section.id);
+  const [catalogOpen, setCatalogOpen] = useState(false);
 
   const selectedRows = allIndicators.filter(indicator => applied.includes(indicator.id));
 
-  const toggleDimension = section => {
+  // Activa o desactiva una secció sencera dins del catàleg desplegable.
+  const toggleSectionInCatalog = section => {
     const ids = section.indicators.map(indicator => indicator.id);
     const allSelected = ids.every(id => selected.includes(id));
 
@@ -215,6 +248,7 @@ export default function CompareResultsPage() {
       try {
         let selectedSimulation = simulationId;
         if (!selectedSimulation) {
+          setSimulationName("");
           setResolvedSimulationId("");
           setExperiments([]);
           setScenarios([]);
@@ -224,6 +258,7 @@ export default function CompareResultsPage() {
         const data = await api.getExperiments(selectedSimulation);
         if (!active) return;
 
+        setSimulationName(data.simulation_name || "");
         const availableExperiments = data.experiments ?? [];
         setResolvedSimulationId(selectedSimulation);
         setExperiments(availableExperiments);
@@ -327,6 +362,7 @@ export default function CompareResultsPage() {
     <main className="page-width results-page compare-page">
       <ResultsPageHeader
         simulationId={resolvedSimulationId}
+        simulationName={simulationName}
         subtitle="Compare different energy community configurations and identify which one best matches your priorities."
         period={period}
         onPeriodChange={setPeriod}
@@ -397,94 +433,104 @@ export default function CompareResultsPage() {
         <div className="compare-section-title">
           <h2>Customize indicators</h2>
           <p>
-            Select the dimensions and indicators you want to compare.
+            Expand the catalogue to select entire sections or individual indicators.
           </p>
         </div>
 
-        <div className="dimension-chips">
-          {communityKpiSections.map(section => (
-            <button
-              key={section.id}
-              type="button"
-              className={selectedDimensions.includes(section.id) ? "selected" : ""}
-              style={{ "--dimension-color": section.color }}
-              onClick={() => toggleDimension(section)}
-            >
-              {selectedDimensions.includes(section.id) ? "✓" : "+"}{" "}
-              {section.title}
-            </button>
-          ))}
-        </div>
+        <div className={`indicator-catalog${catalogOpen ? " is-open" : " is-collapsed"}`}>
+          <button
+            type="button"
+            className="catalog-heading"
+            aria-expanded={catalogOpen}
+            onClick={() => setCatalogOpen(open => !open)}
+          >
+            <span className="catalog-heading-title">
+              <strong>☷ Full indicator catalogue</strong>
+              <span className="catalog-count">
+                {selected.length} / {allIndicators.length} selected
+              </span>
+            </span>
+            <span className="catalog-chevron" aria-hidden="true">
+              {catalogOpen ? "▴" : "▾"}
+            </span>
+          </button>
 
-        <div className="indicator-catalog">
-          <div className="catalog-heading">
-            <strong>☷ Full indicator catalogue</strong>
-            <span>⌃</span>
-          </div>
+          {catalogOpen && (
+            <>
+              <div className="catalog-actions">
+                <button
+                  type="button"
+                  onClick={() => setSelected(allIndicators.map(item => item.id))}
+                >
+                  Select all
+                </button>
 
-          <div className="catalog-actions">
-            <button
-              type="button"
-              onClick={() => setSelected(allIndicators.map(item => item.id))}
-            >
-              Select all
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setSelected([])}
+                >
+                  Deselect all
+                </button>
+              </div>
 
-            <button
-              type="button"
-              onClick={() => setSelected([])}
-            >
-              Deselect all
-            </button>
-          </div>
+              <div className="indicator-groups">
+                {communityKpiSections.map(section => {
+                  const selectedInSection = section.indicators.filter(indicator =>
+                    selected.includes(indicator.id)
+                  ).length;
+                  const allSelected = selectedInSection === section.indicators.length;
+                  const someSelected = selectedInSection > 0 && !allSelected;
 
-          <div className="indicator-groups">
-            {communityKpiSections.map(section => {
-              const allSelected = section.indicators.every(indicator =>
-                selected.includes(indicator.id)
-              );
+                  return (
+                    <section className="indicator-group" key={section.id}>
+                      <button
+                        type="button"
+                        className="indicator-group-title"
+                        onClick={() => toggleSectionInCatalog(section)}
+                        style={{ "--section-color": section.color, color: section.color }}
+                        aria-pressed={allSelected}
+                      >
+                        <span
+                          className={`section-check${allSelected ? " is-checked" : someSelected ? " is-partial" : ""}`}
+                          aria-hidden="true"
+                        >
+                          {allSelected ? "✓" : someSelected ? "−" : ""}
+                        </span>
+                        <span>{section.title}</span>
+                        <span className="section-count">
+                          {selectedInSection}/{section.indicators.length}
+                        </span>
+                      </button>
 
-              return (
-                <section className="indicator-group" key={section.id}>
-                  <button
-                    type="button"
-                    className="indicator-group-title"
-                    onClick={() => toggleDimension(section)}
-                    style={{ color: section.color }}
-                  >
-                    {section.title}
-                    <span className="chevron">
-                      {allSelected ? "✓" : "+"}
-                    </span>
-                  </button>
+                      {section.indicators.map(indicator => (
+                        <label className="indicator-option" key={indicator.id}>
+                          <input
+                            type="checkbox"
+                            checked={selected.includes(indicator.id)}
+                            onChange={() => toggleIndicator(indicator.id)}
+                          />
+                          <span>{indicator.label}</span>
+                        </label>
+                      ))}
+                    </section>
+                  );
+                })}
+              </div>
 
-                  {section.indicators.map(indicator => (
-                    <label className="indicator-option" key={indicator.id}>
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(indicator.id)}
-                        onChange={() => toggleIndicator(indicator.id)}
-                      />
-                      <span>{indicator.label}</span>
-                    </label>
-                  ))}
-                </section>
-              );
-            })}
-          </div>
-
-          <p className="catalog-note">
-          </p>
-
-          <div className="catalog-footer">
-            <button
-              type="button"
-              className="apply-button"
-              onClick={() => setApplied(selected)}
-            >
-              ✓ Apply filters
-            </button>
-          </div>
+              <div className="catalog-footer">
+                <button
+                  type="button"
+                  className="apply-button"
+                  onClick={() => {
+                    setApplied(selected);
+                    setCatalogOpen(false);
+                  }}
+                >
+                  ✓ Apply filters
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </section>
 
