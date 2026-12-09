@@ -44,12 +44,9 @@ const P2P_RULES = [
 export default function AlternativesPage() {
   const { alternatives, setAlternatives, community } = useWizard();
   const selectedMonths = alternatives.selectedMonths ?? MONTHS.map((month) => month.id);
-  const selectedP2P = alternatives.selectedP2P ?? ["market", "environmental"];
+  const selectedP2P = alternatives.selectedP2P ?? [];
 
   const communityRule = community.p2pRule;
-  const p2pMethods = selectedP2P.includes(communityRule)
-    ? selectedP2P
-    : [...selectedP2P, communityRule];
 
   const updateSelection = (key, value) => {
     setAlternatives((previous) => ({
@@ -71,11 +68,12 @@ export default function AlternativesPage() {
   };
 
   const allMonthsSelected = selectedMonths.length === MONTHS.length;
-  const totalSimulations = selectedMonths.length * p2pMethods.length;
-  const isDisabled = selectedMonths.length === 0 || p2pMethods.length === 0;
+  const totalSimulations = selectedMonths.length * selectedP2P.length;
+  const estimatedHours = (totalSimulations * 2) / 60;
+  const isDisabled = selectedMonths.length === 0 || selectedP2P.length === 0;
 
   return (
-    <main className="page-width">
+    <main className="page-width alternatives-page">
       <DataHeader
         step={4}
         title="Alternatives to compare"
@@ -210,10 +208,14 @@ export default function AlternativesPage() {
             {selectedMonths.length}{" "}
             {selectedMonths.length === 1 ? "month" : "months"}
             {" × "}
-            {p2pMethods.length}{" "}
-            {p2pMethods.length === 1
+            {selectedP2P.length}{" "}
+            {selectedP2P.length === 1
               ? "sharing approach"
               : "sharing approaches"}
+          </p>
+
+          <p className="combination-summary">
+            Estimated time: {estimatedHours.toFixed(1)} hours
           </p>
 
           {isDisabled && (

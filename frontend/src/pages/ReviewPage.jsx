@@ -6,33 +6,47 @@ import { useWizard } from "../context/WizardContext";
 import {
   SectionCard,
   DataFooter,
-  DataHeader
+  DataHeader, Field
 } from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
 import { api } from "../api/api";
 
-function formatTariff(prosumer) {
-  const details = prosumer.tariffDetails || {};
-  if (prosumer.tariff === "Fixed") {
-    return `Fixed · buy ${details.buy || "—"} / sell ${details.sell || "—"} €/kWh`;
+const MONTH_ORDER = [
+  "january", "february", "march", "april", "may", "june",
+  "july", "august", "september", "october", "november", "december",
+];
+
+const CONSUMPTION_PROFILE_LABELS = {
+  working_couple_2: "Working couple · 2 people",
+  family_3_children_5: "Family with 3 children · 5 people",
+  couple_child_grandparents_5: "Couple, 1 child and 2 grandparents · 5 people",
+  single_retiree_1: "Single retiree · 1 person",
+  retired_couple_2: "Retired couple · 2 people",
+};
+
+function formatConsumption(consumption) {
+  if (consumption?.source === "profile") {
+    return CONSUMPTION_PROFILE_LABELS[consumption.profileId] || "Choose a profile";
   }
-  if (prosumer.tariff === "Time-of-use") {
-    return `Time-of-use · peak buy ${details.Peak?.purchasePrice || "—"} / sell ${details.Peak?.sellingPrice || "—"} €/kWh`;
+  if (consumption?.source === "file") {
+    return consumption.file?.name || "Custom consumption CSV";
   }
-  return details.dynamicSource === "upload"
-    ? "Dynamic · custom hourly CSV"
-    : "Dynamic · ESIOS example prices";
+  return "Pending";
+}
+
+function formatTariff(tariff) {
+  return {
+    fixed: "Fixed",
+    time_of_use: "Time-of-use",
+    dynamic: "Dynamic",
+  }[tariff?.type] || "Tariff not configured";
 }
 
 export default function ReviewPage() {
   const navigate = useNavigate();
 
-  const {
-    data,
-    community,
-    prosumers,
-    alternatives
-  } = useWizard();
+  const { data, community, prosumers, alternatives, simulationName, setSimulationName } = useWizard();
+
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -41,6 +55,7 @@ export default function ReviewPage() {
     setSubmitError("");
     try {
       const { simulation_id: simulationId } = await api.startSimulation({
+        simulationName,
         data,
         community,
         prosumers,
@@ -57,16 +72,9 @@ export default function ReviewPage() {
   };
 
   const active = [
-    alternatives.months &&
-      `${alternatives.selectedMonths.length} months`,
-    alternatives.p2p &&
-      `${alternatives.selectedP2P.length} rules`,
-    alternatives.pv && `${alternatives.pvRows?.length || 3} solar PV alternatives`,
-    alternatives.wind && `${alternatives.windRows?.length || 2} wind alternatives`,
-    alternatives.battery && `${alternatives.batteryRows?.length || 4} battery alternatives`,
-    alternatives.price && "tariff variation",
-    alternatives.consumption && "consumption variation",
-  ].filter(Boolean);
+    `${alternatives.selectedMonths.length} months`,
+    `${alternatives.selectedP2P.length} P2P rules`,
+  ];
 
   const alpha = prosumers.reduce(
     (sum, p) =>
@@ -75,17 +83,7 @@ export default function ReviewPage() {
   );
 
   const simulations =
-    (alternatives.months
-      ? alternatives.selectedMonths.length
-      : 12) *
-    (alternatives.p2p
-      ? alternatives.selectedP2P.length
-      : 1) *
-    (alternatives.pv ? alternatives.pvRows?.length || 3 : 1) *
-    (alternatives.wind ? alternatives.windRows?.length || 2 : 1) *
-    (alternatives.battery ? alternatives.batteryRows?.length || 4 : 1) *
-    (alternatives.price ? 3 : 1) *
-    (alternatives.consumption ? 3 : 1);
+    alternatives.selectedMonths.length * alternatives.selectedP2P.length;
 
   return <main className="page-width">
     <DataHeader
@@ -94,6 +92,21 @@ export default function ReviewPage() {
       description="Check the summary of everything you have configured before launching the simulation."
     />
     <StepProgress current={5} />
+
+    <SectionCard
+      title="Simulation identification"
+      description="Give this run a recognizable name to find it easily later in the results selector."
+    >
+      <div className="wizard-fields two-cols">
+        <Field
+          label="Simulation name"
+          type="text"
+          value={simulationName}
+          onChange={setSimulationName}
+          placeholder={"e.g. Barcelona community"}
+        />
+      </div>
+    </SectionCard>
 
     <SectionCard
       title="Data"
@@ -196,9 +209,9 @@ export default function ReviewPage() {
                   <strong>{p.id}</strong>
                 </td>
                 <td>{p.alpha}</td>
-                <td>{p.consumption || "Pending"}</td>
+                <td>{formatConsumption(p.consumption)}</td>
                 <td>{p.pv || "0"} kW / {p.wind || "0"} kW / {p.battery || "0"} kWh</td>
-                <td>{formatTariff(p)}</td>
+                <td>{formatTariff(p.tariff)}</td>
               </tr>
             ))}
           </tbody>
@@ -227,38 +240,26 @@ export default function ReviewPage() {
         rows={[
           [
             "Months",
-            alternatives.months
-              ? alternatives.selectedMonths
+            alternatives.selectedMonths.length
+              ? [...alternatives.selectedMonths]
+                  .sort((a, b) => MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b))
                   .map((month) => month.charAt(0).toUpperCase() + month.slice(1))
                   .join(", ")
-              : "All 12 months"
+              : "No months selected"
           ],
           [
-            "P2P sharing rule",
-            alternatives.p2p
-              ? `${alternatives.selectedP2P.length} rules`
-              : "Unchanged"
+            "P2P sharing rules",
+            alternatives.selectedP2P.length
+              ? alternatives.selectedP2P
+                  .map((rule) => ({
+                    market: "Market price",
+                    "one-price": "Single price",
+                    social: "Social priority",
+                    environmental: "Environmental priority",
+                  }[rule] || rule))
+                  .join(", ")
+              : "No rules selected"
           ],
-          [
-            "Solar PV",
-            alternatives.pv
-              ? "3 alternatives"
-              : "Unchanged"
-          ],
-          [
-            "Wind",
-            alternatives.wind
-              ? `${alternatives.windRows?.length || 2} alternatives`
-              : "Unchanged"
-          ],
-          [
-            "Battery",
-            alternatives.battery
-              ? `${alternatives.batteryRows?.length || 4} alternatives`
-              : "Unchanged"
-          ],
-          ["Tariff", alternatives.price ? `±${alternatives.priceVariance}%` : "Unchanged"],
-          ["Consumption", alternatives.consumption ? `±${alternatives.consumptionVariance}%` : "Unchanged"]
         ]}
       />
     </SectionCard>

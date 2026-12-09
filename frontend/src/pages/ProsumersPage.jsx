@@ -5,6 +5,8 @@ import { Plus, Pencil, Trash2, Copy } from "lucide-react";
 import { useWizard } from "../context/WizardContext";
 import { Field, SectionCard, DataFooter, DataHeader, UploadRow, RadioCard} from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
+import { FileFormatGuide } from "../components/FileFormatGuide";
+
 
 const PROFILES = [
   { id: "working_couple_2", label: "Working couple · 2 people" },
@@ -465,13 +467,16 @@ export function ProsumerFormPage() {
             ))}
           </div>
         ) : (
-          <UploadRow
-            title="Hourly consumption in kWh · at least 1 year"
-            file={form.consumption.file}
-            onFile={(file) => updateConsumption({ file: file || null })}
-            templateUrl="/templates/consumption.csv"
-            error={showErrors && invalidConsumption ? "Upload the consumption CSV file." : undefined}
-          />
+          <>
+            <UploadRow
+              title="Hourly consumption in kWh · at least 1 year"
+              file={form.consumption.file}
+              onFile={(file) => updateConsumption({ file: file || null })}
+              templateUrl="/templates/consumption.csv"
+              error={showErrors && invalidConsumption ? "Upload the consumption CSV file." : undefined}
+            />
+            <FileFormatGuide preset="consumption" />
+          </>
         )}
       </SectionCard>
 
@@ -593,7 +598,7 @@ export function ProsumerFormPage() {
                   priceSource: "custom",
                   purchaseFile: file || null,
                 })}
-                templateUrl="/templates/price.csv"
+                templateUrl="/templates/buying_price.csv"
                 error={showErrors && invalidDynamicFiles && !activeTariff.purchaseFile
                   ? "Upload the purchase-price CSV." : undefined}
               />
@@ -604,10 +609,11 @@ export function ProsumerFormPage() {
                   priceSource: "custom",
                   sellingFile: file || null,
                 })}
-                templateUrl="/templates/price.csv"
+                templateUrl="/templates/selling_price.csv"
                 error={showErrors && invalidDynamicFiles && !activeTariff.sellingFile
                   ? "Upload the selling-price CSV." : undefined}
               />
+              <FileFormatGuide preset="price" />
               <button
                 type="button"
                 className={`button-secondary dynamic-example-button radio-card ${activeTariff.priceSource === "example" ? "selected" : ""}`}
@@ -815,9 +821,10 @@ export default function ProsumersPage() {
           title="Prosumer data · CSV file"
           file={bulkProsumerFile}
           onFile={importProsumers}
-          templateUrl="/templates/prosumer_configuration.csv"
+          templateUrl="/templates/prosumers.csv"
         />
         {bulkImportError && <p className="field-error" role="alert">{bulkImportError}</p>}
+        <FileFormatGuide preset="prosumers" />
       </SectionCard>
 
       <SectionCard

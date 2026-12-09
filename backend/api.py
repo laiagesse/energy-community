@@ -13,7 +13,6 @@ from services.results_service import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from services.wizard_simulation_service import (
-    MAX_UPLOAD_SIZE,
     SimulationBusyError,
     SimulationInputError,
     get_simulation_status,
@@ -345,6 +344,7 @@ class SimulationRequest(BaseModel):
 
 
 class WizardSimulationRequest(BaseModel):
+    simulationName: str | None = None
     data: Dict[str, Any]
     community: Dict[str, Any]
     prosumers: List[Dict[str, Any]] = Field(..., min_length=1, max_length=1000)
@@ -460,7 +460,7 @@ async def launch_wizard_simulation(request: Request):
     except (json.JSONDecodeError, ValidationError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
-    upload_bytes = {}
+    upload_files = {}
     for field_name, value in form.multi_items():
         if not isinstance(value, UploadFile):
             continue
@@ -468,13 +468,10 @@ async def launch_wizard_simulation(request: Request):
             validate_upload_name(field_name, value.filename or "")
         except SimulationInputError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
-        contents = await value.read(MAX_UPLOAD_SIZE + 1)
-        if len(contents) > MAX_UPLOAD_SIZE:
-            raise HTTPException(status_code=413, detail=f"{field_name} exceeds the 20 MB file limit.")
-        upload_bytes[field_name] = (value.filename or "upload.csv", contents)
+        upload_files[field_name] = value
 
     try:
-        simulation_id = start_simulation(configuration, upload_bytes)
+        simulation_id = start_simulation(configuration, upload_files)
     except SimulationBusyError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except SimulationInputError as error:

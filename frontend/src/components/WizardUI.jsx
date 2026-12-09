@@ -1,5 +1,6 @@
+import { useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, Download, FileUp, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, FileUp, Upload } from "lucide-react";
 
 export function RadioCard({
   name, value, selected, onChange, title, description, note, children,
@@ -29,60 +30,80 @@ export function RadioCard({
   );
 }
 
-export function UploadRow({title, file, onFile, error, accept = ".csv,text/csv", disabled = false, templateUrl = "/templates/generation.csv",}) {
-  const inputId = `upload-${String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-  //url temporal per tornar a descarregar el fitxer
-  const fileUrl = file ? URL.createObjectURL(file) : null;
+export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv", disabled = false, templateUrl = "/templates/generation.csv"}) {
+  const uniqueId = useId();
+  const inputId = `${uniqueId}-${String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  const [fileUrl, setFileUrl] = useState(null);
+
+  useEffect(() => {
+    if (!file) {
+      setFileUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(file);
+    setFileUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
 
   return (
-    <div className={`upload-row ${error ? "is-invalid" : ""}`}>
-      <div className="upload-symbol">
-        <FileUp size={19} />
+    <div className={`upload-row ${file ? "has-file" : ""} ${error ? "is-invalid" : ""}`}>
+      <div className="upload-main">
+        <div className="upload-symbol" aria-hidden="true">
+          <FileUp size={18} />
+        </div>
+
+        <div className="upload-file-label">
+          <strong>{title}</strong>
+
+          {file && fileUrl && (
+            <a
+              className="upload-file-chip"
+              href={fileUrl}
+              download={file.name}
+              title={`Download ${file.name}`}
+            >
+              <CheckCircle2 size={14} />
+              <span>{file.name}</span>
+              <Download size={13} className="upload-chip-download" />
+            </a>
+          )}
+
+          {error ? (
+            <span className="upload-inline-error" role="alert">
+              <AlertCircle size={13} />
+              <span>{error}</span>
+            </span>
+          ) : (
+            !file && <span className="upload-placeholder">No file uploaded · pending</span>
+          )}
+        </div>
       </div>
 
-      <div className="upload-file-label">
-        <strong>{title}</strong>
+      <div className="upload-actions">
+        <label
+          className={`button-secondary upload-button ${disabled ? "is-disabled" : ""}`}
+          htmlFor={inputId}
+        >
+          <Upload size={14} />
+          <span>{file ? "Replace" : "Upload file"}</span>
+          <input
+            id={inputId}
+            type="file"
+            accept={accept}
+            disabled={disabled}
+            onChange={(event) => {
+              const selectedFile = event.target.files?.[0];
+              if (selectedFile) onFile?.(selectedFile);
+              event.target.value = "";
+            }}
+          />
+        </label>
 
-        {file ? (
-          <a
-            href={fileUrl}
-            download={file.name}
-          >
-            {file.name}
-          </a>
-        ) : (
-          <span>No file uploaded · pending</span>
-        )}
+        <a className="button-template" href={templateUrl} download>
+          <Download size={14} />
+          <span>Template</span>
+        </a>
       </div>
-
-      {file && <CheckCircle2 className="upload-check" size={18} />}
-
-      <label className={`button-secondary upload-button ${disabled ? "is-disabled" : ""}`} htmlFor={inputId}>
-        <Upload size={14} />
-        Upload file
-        <input
-          id={inputId}
-          type="file"
-          accept={accept}
-          disabled={disabled}
-          onChange={event => {
-            const selectedFile = event.target.files?.[0];
-            if (selectedFile) onFile?.(selectedFile);
-            event.target.value = "";
-          }}
-        />
-      </label>
-
-      <a className="button-template" href={templateUrl} download>
-        <Download size={14} />
-        Download template
-      </a>
-
-      {error && (
-        <p className="field-error upload-error" role="alert">
-          {error}
-        </p>
-      )}
     </div>
   );
 }

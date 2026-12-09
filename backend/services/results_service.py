@@ -1,6 +1,8 @@
 from pathlib import Path
 import math
 import pandas as pd
+from datetime import datetime
+import json
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RESULTS_ROOT = PROJECT_ROOT / "Results" / "Results_DOE"
@@ -284,12 +286,49 @@ def _simulation_root(simulation_id: str) -> Path:
         raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
     return root
 
+def _simulation_metadata(root: Path) -> dict:
+    meta_file = root / "metadata.json"
+    if not meta_file.is_file() and root.name.endswith("_Experiment"):
+        legacy_meta_file = root.with_name(root.name[:-len("_Experiment")]) / "metadata.json"
+        if legacy_meta_file.is_file():
+            meta_file = legacy_meta_file
+    fallback_dt = datetime.fromtimestamp(root.stat().st_mtime).astimezone().isoformat(timespec="seconds")
+
+    if meta_file.is_file():
+        try:
+            data = json.loads(meta_file.read_text(encoding="utf-8"))
+            return {
+                "id": root.name,
+                "name": str(data.get("name") or root.name).strip(),
+                "created_at": str(data.get("created_at") or fallback_dt),
+            }
+        except Exception:
+            pass
+
+    return {
+        "id": root.name,
+        "name": root.name,
+        "created_at": fallback_dt,
+    }
 
 def list_simulations() -> dict:
     if not RESULTS_ROOT.exists():
         raise FileNotFoundError(f"No s'ha trobat la carpeta de resultats: {RESULTS_ROOT}")
-    names = sorted(p.name for p in RESULTS_ROOT.iterdir() if p.is_dir() and not p.name.startswith("."))
-    return {"simulations": names}
+    items = [
+        _simulation_metadata(p)
+        for p in RESULTS_ROOT.iterdir()
+        if p.is_dir()
+        and not p.name.startswith(".")
+        and (p / "MasterDoE" / "Master_DoE_Results.xlsx").is_file()
+    ]
+
+    # Ordena de més recent a més antiga
+    items.sort(key=lambda item: item["created_at"], reverse=True)
+
+    return {
+        "simulations": [item["id"] for item in items],
+        "items": items,
+    }
 
 
 def _simulation_files(simulation_id: str):
@@ -336,19 +375,33 @@ def get_experiments(simulation_id: str | None = None) -> dict:
             "experiments": [],
             "message": "No hi ha cap simulació seleccionada.",
         }
-    _, master_file, _ = _simulation_files(simulation_id)
+    root, master_file, _ = _simulation_files(simulation_id)
     if not master_file.is_file():
         raise FileNotFoundError(f"No s'ha trobat el fitxer mestre: {master_file}")
-
+    meta = _simulation_metadata(root)
     df = pd.read_excel(master_file, sheet_name="Community DoE", header=1)
     df.columns = [str(column).strip() for column in df.columns]
     period_column = _period_column(df)
-    required = FACTORS + [period_column, "Experiment_ID"]
+    required = ["P2P Method", period_column, "Experiment_ID"]
     missing = [column for column in required if column not in df.columns]
     if missing:
         raise ValueError(
-            "El fitxer mestre no té el format nou esperat. "
+            "El fitxer mestre no té el format esperat. "
             "Falten columnes: " + ", ".join(missing)
+        )
+
+    factor_columns = [column for column in FACTORS if column in df.columns]
+    additional_factors = [column for column in FACTORS if column != "P2P Method"]
+    present_additional_factors = [
+        column for column in additional_factors if column in df.columns
+    ]
+    if present_additional_factors and len(present_additional_factors) != len(additional_factors):
+        missing_factors = [
+            column for column in additional_factors if column not in df.columns
+        ]
+        raise ValueError(
+            "El fitxer mestre té factors incomplets. "
+            "Falten columnes: " + ", ".join(missing_factors)
         )
 
     df = df.dropna(subset=["Experiment_ID", period_column, "P2P Method"]).copy()
@@ -357,8 +410,11 @@ def get_experiments(simulation_id: str | None = None) -> dict:
     df["_period_id"] = df["_period_label"].str.lower()
 
     experiments = []
-    for factor_values, group in df.groupby(FACTORS, sort=False, dropna=False):
-        factors = dict(zip(FACTORS, factor_values))
+    group_columns = factor_columns[0] if len(factor_columns) == 1 else factor_columns
+    for factor_values, group in df.groupby(group_columns, sort=False, dropna=False):
+        if len(factor_columns) == 1:
+            factor_values = (factor_values,)
+        factors = dict(zip(factor_columns, factor_values))
         experiment_ids = {}
         available_periods = []
         period_ids = dict.fromkeys(group["_period_id"].tolist())
@@ -399,8 +455,11 @@ def get_experiments(simulation_id: str | None = None) -> dict:
         f = item["factors"]
         return (
             str(f["P2P Method"]).strip().lower() == "market"
-            and all(pd.to_numeric(f[k], errors="coerce") == 0
-                    for k in ["Battery", "Tariff", "Consumption", "PV Installed", "WT Installed"])
+            and all(
+                pd.to_numeric(f[k], errors="coerce") == 0
+                for k in additional_factors
+                if k in f
+            )
         )
 
     experiments.sort(key=lambda item: not is_baseline(item))
@@ -408,14 +467,19 @@ def get_experiments(simulation_id: str | None = None) -> dict:
     for index, experiment in enumerate(experiments, start=1):
         f = experiment["factors"]
         experiment["id"] = f"experiment_{index}"
-        experiment["name"] = (
-            f"Experiment {index} — {f['P2P Method']} · Battery {f['Battery']} · "
-            f"Tariff {f['Tariff']} · Consumption {f['Consumption']} · "
-            f"PV {f['PV Installed']} · WT {f['WT Installed']}"
-        )
+        if all(factor in f for factor in additional_factors):
+            experiment["name"] = (
+                f"Experiment {index} — {f['P2P Method']} · Battery {f['Battery']} · "
+                f"Tariff {f['Tariff']} · Consumption {f['Consumption']} · "
+                f"PV {f['PV Installed']} · WT {f['WT Installed']}"
+            )
+        else:
+            experiment["name"] = f"Experiment {index} — {f['P2P Method']}"
 
     return {
         "simulation_id": simulation_id,
+        "simulation_name": meta["name"],
+        "created_at": meta["created_at"],
         "experiments": [
             {
                 "id": item["id"],

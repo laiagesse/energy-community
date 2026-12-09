@@ -36,6 +36,12 @@ from CoreModules.Stochastic_simulator import (
 )
 from CoreModules.Digital_Twin_engine import twin, compute_prosumer_kpis
 
+RESULTS_DOE_ROOT = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "Results",
+    "Results_DOE",
+)
+
 
 def _get_period_day_counts(master_data_map, fallback_n_days):
     month_names = (
@@ -1444,7 +1450,7 @@ def export_doe_results_to_excel_app(doe_matrix, community_stats_list, prosumer_s
     df_final_prosumer = pd.concat([df_doe_inputs, df_pros_stats], axis=1)
 
     # Saving to excel
-    save_folder = f"Results/Results_DOE/{experiment_timestamp}_Experiment/MasterDoE"
+    save_folder = os.path.join(RESULTS_DOE_ROOT, str(experiment_timestamp), "MasterDoE")
     os.makedirs(save_folder, exist_ok=True)
     file_path = os.path.join(save_folder, save_name)
     
@@ -1458,7 +1464,7 @@ def export_doe_results_to_excel_app(doe_matrix, community_stats_list, prosumer_s
 
 
 
-def fullfactorial_app(doe_matrix, level_master_dict, number_iterations, prosumer_based_data, df_EC_parameters, master_data_map, seed, experiment_timestamp=None):
+def fullfactorial_app(doe_matrix, number_iterations, prosumer_based_data, df_EC_parameters, master_data_map, seed, experiment_timestamp=None):
     print(f'Starting Full factorial experiment...')
 
     grand_corr_matrices_dict =  build_grand_correlation_matrices(master_data_map)
@@ -1490,7 +1496,7 @@ def fullfactorial_app(doe_matrix, level_master_dict, number_iterations, prosumer
     for rep in range(number_iterations):
         time_based_data_dictionary = {}
         solar_m_dictionary = {}
-        wind_m_dictionary = {}
+        wind_m_dictionary = {} 
 
         final_simulation_data = generate_3D_simulation_tensors(n_days_by_month, master_data_map, grand_corr_matrices_dict)
         
@@ -1533,54 +1539,19 @@ def fullfactorial_app(doe_matrix, level_master_dict, number_iterations, prosumer
         start_time = time.time()
         current_row = doe_matrix.loc[experiment_number]
 
-        month = current_row['Month'].lower()
+        month = str(current_row['Month']).lower()
         raw_p2p = current_row['P2P Method']
+        if raw_p2p not in p2p_mapping:
+            raise ValueError(f"Unknown P2P method: {raw_p2p}")
         P2P_method = p2p_mapping[raw_p2p]
         
-        # These are now integers (0, 1, 2, 3...) instead of strings
-        tariff_level = current_row['Tariff']
-        cons_level = current_row['Consumption']
-        bat_level = current_row['Battery']
-        pv_level = current_row['PV Installed']
-        wt_level = current_row['WT Installed']
-
         print(f"\n--- Running Experiment {experiment_number}/{len(doe_matrix)} ---")
         print(f"Config: {month}, {P2P_method}")
-
-        # ---------------------------------------------------------
-        # Dynamic Dictionary Lookups
-        # ---------------------------------------------------------
-        
-        # 1. Multipliers (Tariff & Consumption)
-        tariff_mult = level_master_dict['Tariff'][tariff_level] if tariff_level != 0 else 1.0
-        cons_mult = level_master_dict['Consumption'][cons_level] if cons_level != 0 else 1.0
-        
+   
         # Create fresh copies for this experiment
         current_prosumer_data = prosumer_based_data.copy()
         current_EC_parameters = df_EC_parameters.copy()
 
-        # 2. Apply Battery Data
-        if bat_level != 0:
-            bat_config = level_master_dict['Battery'][bat_level]
-            current_EC_parameters.loc['ic_pr', 'Value'] = bat_config['ic_pr']
-            # Assuming Battery is row index 6 in your prosumer_based_data array
-            current_prosumer_data[6, :] = [bat_config[f'Prosumer_{i+1}'] for i in range(num_prosumers)]
-            
-        # 3. Apply PV Data
-        if pv_level != 0:
-            pv_config = level_master_dict['PV Installed'][pv_level]
-            current_EC_parameters.loc['pw_pv_pr', 'Value'] = pv_config['pw_pv_pr']
-            # Assuming PV installed is row index 4 in your prosumer_based_data array
-            current_prosumer_data[4, :] = [pv_config[f'Prosumer_{i+1}'] for i in range(num_prosumers)]
-
-        # 4. Apply WT Data
-        if wt_level != 0:
-            wt_config = level_master_dict['WT Installed'][wt_level]
-            current_EC_parameters.loc['pw_wt_pr', 'Value'] = wt_config['pw_wt_pr']
-            # Assuming WT installed is row index 5 in your prosumer_based_data array
-            current_prosumer_data[5, :] = [wt_config[f'Prosumer_{i+1}'] for i in range(num_prosumers)]
-
-        
         # STARTING MONTECARLO
         try:
             all_prosumer = []
@@ -1593,10 +1564,7 @@ def fullfactorial_app(doe_matrix, level_master_dict, number_iterations, prosumer
                 raw_solar = solar_m_list[rep][month]
                 raw_wind = wind_m_list[rep][month]
                 current_time_based_data = time_based_data.copy()
-    
-                current_time_based_data[:,2,:] = current_time_based_data[:,2,:] * tariff_mult
-                current_time_based_data[:,0,:] = current_time_based_data[:,0,:] * cons_mult 
-                
+                    
                 E_pv_pr = raw_solar * current_EC_parameters.loc['pw_pv_pr', 'Value']
                 E_wt_pr = raw_wind * current_EC_parameters.loc['pw_wt_pr', 'Value']
                 
@@ -1618,7 +1586,11 @@ def fullfactorial_app(doe_matrix, level_master_dict, number_iterations, prosumer
             community_stadistics_per_experiment.append(stats_comm)
             prosumer_stadistics_per_experiment.append(stats_prosumer)
 
-            checkpoint_folder = f"Results/Results_DOE/{experiment_timestamp}_Experiment/DOE_Individual_Experiments"
+            checkpoint_folder = os.path.join(
+                RESULTS_DOE_ROOT,
+                str(experiment_timestamp),
+                "DOE_Individual_Experiments",
+            )
             os.makedirs(checkpoint_folder, exist_ok=True) 
         
             file_name = f"Exp_{experiment_number}_{month}_{P2P_method}.xlsx"
@@ -1700,7 +1672,7 @@ def run_postprocessing_app(doe_matrix, experiment_timestamp, baseline_p2p=None, 
                       baseline for that factor (e.g. {'Battery': 1, 'Tariff': 2}).
                       If None, auto-detects per factor via _detect_baseline_level.
     """
-    experiment_folder = f"Results/Results_DOE/{experiment_timestamp}_Experiment"
+    experiment_folder = os.path.join(RESULTS_DOE_ROOT, str(experiment_timestamp))
     master_path = os.path.join(experiment_folder, "MasterDoE", "Master_DoE_Results.xlsx")
     checkpoint_folder = os.path.join(experiment_folder, "DOE_Individual_Experiments")
     plots_root = os.path.join(experiment_folder, "Plots")

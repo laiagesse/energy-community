@@ -44,26 +44,68 @@ export const api = {
     );
   },
 
-  startSimulation({ data, community, prosumers, alternatives }) {
+  startSimulation({ simulationName, data, community, prosumers, alternatives }) {
+    const prosumersConfiguration = prosumers.map((prosumer) => ({
+      ...prosumer,
+
+      consumption: {
+        ...prosumer.consumption,
+        file: null,
+      },
+
+      tariff: {
+        ...prosumer.tariff,
+        ...(prosumer.tariff?.type === "dynamic" && {
+          purchaseFile: null,
+          sellingFile: null,
+        }),
+      },
+    }));
+
     const configuration = {
+      simulationName: simulationName?.trim() || null,
       data: { source: data.source },
-      community,
-      prosumers: prosumers.map(({ consumptionFile, buyFile, sellFile, ...prosumer }) => prosumer),
-      alternatives,
+      community: { ...community },
+      prosumers: prosumersConfiguration,
+      alternatives: { ...alternatives },
     };
+
     const form = new FormData();
     form.append("configuration", JSON.stringify(configuration));
-    if (data.source === "custom") {
-      if (data.solarFile) form.append("solar_file", data.solarFile);
-      if (data.windFile) form.append("wind_file", data.windFile);
+
+    if (data.solarFile) {
+      form.append("solar_file", data.solarFile);
     }
+
+    if (data.windFile) {
+      form.append("wind_file", data.windFile);
+    }
+
     prosumers.forEach((prosumer, index) => {
-      if (prosumer.consumptionFile) {
-        form.append(`prosumer_${index}_consumption`, prosumer.consumptionFile);
+      const prefix = `prosumer_${index}`;
+      if (
+        prosumer.consumption?.source === "file" &&
+        prosumer.consumption.file
+      ) {
+        form.append(
+          `${prefix}_consumption_file`,
+          prosumer.consumption.file
+        );
       }
-      if (prosumer.tariffDetails?.dynamicSource === "upload") {
-        if (prosumer.buyFile) form.append(`prosumer_${index}_buy`, prosumer.buyFile);
-        if (prosumer.sellFile) form.append(`prosumer_${index}_sell`, prosumer.sellFile);
+      if (prosumer.tariff?.type === "dynamic") {
+        if (prosumer.tariff.purchaseFile) {
+          form.append(
+            `${prefix}_purchase_file`,
+            prosumer.tariff.purchaseFile
+          );
+        }
+
+        if (prosumer.tariff.sellingFile) {
+          form.append(
+            `${prefix}_selling_file`,
+            prosumer.tariff.sellingFile
+          );
+        }
       }
     });
     return postForm("/simulation/run", form);

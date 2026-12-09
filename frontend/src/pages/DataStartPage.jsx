@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useWizard } from "../context/WizardContext";
 import { SectionCard, DataFooter, DataHeader, UploadRow, RadioCard } from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
+import { FileFormatGuide } from "../components/FileFormatGuide";
 
 export default function DataStartPage() {
   const { data, setData } = useWizard();
@@ -71,15 +72,9 @@ export default function DataStartPage() {
     </div>
 
     {source === "custom" && <SectionCard title="Generation data files" description={`${count} of 2 files uploaded`} className="upload-panel-react">
-      <UploadRow title="Solar photovoltaic production" file={solarFile} onFile={file => chooseFile("solar", file)} templateUrl="/templates/generation.csv" error={fileErrors.solar || (showErrors && !solarFile ? "Upload the solar production CSV file." : "")} />
-      <UploadRow title="Wind power production" file={windFile} onFile={file => chooseFile("wind", file)} templateUrl="/templates/generation.csv" error={fileErrors.wind || (showErrors && !windFile ? "Upload the wind production CSV file." : "")} />
-      <div className="format-info">
-        <h3>File format</h3>
-        <p>Exactly two columns, separated by a semicolon.</p>
-        <p>The CSV must contain exactly 8,760 unique, ascending hourly records. Values must be finite, non-negative numbers using a decimal point.</p>
-        <div className="format-grid">
-          <div><strong>Columns</strong><span>1) Datetime · format YYYY-MM-DD HH:MM:SS<br/>2) Value · energy in kWh per installed kW</span></div><code>Datetime;Value<br/>2025-01-01 00:00:00;0.142</code></div>
-        </div>
+      <UploadRow title="Solar photovoltaic production" file={solarFile} onFile={file => chooseFile("solar", file)} templateUrl="/templates/solar.csv" error={fileErrors.solar || (showErrors && !solarFile ? "Upload the solar production CSV file." : "")} />
+      <UploadRow title="Wind power production" file={windFile} onFile={file => chooseFile("wind", file)} templateUrl="/templates/wind.csv" error={fileErrors.wind || (showErrors && !windFile ? "Upload the wind production CSV file." : "")} />
+      <FileFormatGuide preset="generation" />
     </SectionCard>}
 
     <DataFooter 

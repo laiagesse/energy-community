@@ -3,6 +3,7 @@ import { createContext, useContext, useMemo, useState } from "react";
 const WizardContext = createContext(null);
 
 export function WizardProvider({ children }) {
+  const [simulationName, setSimulationName] = useState("");
   const [data, setData] = useState({ source: "example", solarFile: null, windFile: null });
   const [community, setCommunity] = useState({
     pvCost: "", windCost: "", batteryCost: "",
@@ -18,14 +19,35 @@ export function WizardProvider({ children }) {
       "january", "february", "march", "april", "may", "june",
       "july", "august", "september", "october", "november", "december",
     ],
-    selectedP2P: ["market", "environmental"],
+    selectedP2P: [],
   });
 
+  const normalizedAlternatives = useMemo(() => {
+    const currentP2P = alternatives.selectedP2P ?? [];
+    const rule = community.p2pRule;
+    const selectedP2P =
+      rule && !currentP2P.includes(rule)
+        ? [...currentP2P, rule]
+        : currentP2P;
+
+    return {
+      ...alternatives,
+      selectedP2P,
+    };
+  }, [alternatives, community.p2pRule]);
+
   const value = useMemo(() => ({
+    simulationName, setSimulationName,
     data, setData, community, setCommunity, prosumers, setProsumers,
-    bulkProsumerFile, setBulkProsumerFile, alternatives, setAlternatives,
+    bulkProsumerFile, setBulkProsumerFile,
+    alternatives: normalizedAlternatives,
+    setAlternatives,
     prosumerExamplesLoaded, setProsumerExamplesLoaded,
-  }), [data, community, prosumers, bulkProsumerFile, alternatives, prosumerExamplesLoaded]);
+  }), [
+    simulationName, data, community, prosumers, bulkProsumerFile,
+    normalizedAlternatives, prosumerExamplesLoaded,
+  ]);
+
   return <WizardContext.Provider value={value}>{children}</WizardContext.Provider>;
 }
 
