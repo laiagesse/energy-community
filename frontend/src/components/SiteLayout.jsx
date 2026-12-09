@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Check,
 } from "lucide-react";
+import SiteFooter from "./SiteFooter";
 
 const LANGUAGES = [
   { code: "EN", label: "English" },
@@ -98,7 +99,7 @@ export default function SiteLayout() {
   };
 
   return (
-    <>
+    <div className="app-shell">
       <header className="site-header">
         <div className="topbar">
           <NavLink to="/" className="brand" end>
@@ -221,7 +222,11 @@ export default function SiteLayout() {
         onClick={() => setMenuOpen(false)}
       />
 
-      <Outlet />
-    </>
+      <div className="app-main">
+        <Outlet />
+      </div>
+
+      <SiteFooter />
+    </div>
   );
 }
