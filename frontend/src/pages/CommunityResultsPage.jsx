@@ -10,13 +10,14 @@ import { api } from "../api/api";
 const MONTH_ORDER = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 const colors = {
-  green: "#3e7b48",
-  red: "#a8433a",
-  blue: "#3d5e80",
-  ochre: "#b89b62",
-  purple: "#8a7799"
+  energy: "var(--color-energy)",
+  economic: "var(--color-economic)",
+  social: "var(--color-social)",
+  environmental: "var(--color-environmental)",
+  own: "var(--color-series-own)",
+  p2p: "var(--color-series-p2p)",
+  grid: "var(--color-series-grid)"
 };
-
 
 function Legend({ items }) {
   return (
@@ -147,7 +148,6 @@ export default function CommunityResultsPage() {
   const kpis = selectedPeriodData?.kpis ?? {};
 
   const scrollTo = id => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-
 
   const ownResources = (kpis.selfSufficiency?.value ?? 0) * 100;
   const grid = (kpis.gridDependency?.value ?? 0) * 100;
@@ -298,7 +298,8 @@ export default function CommunityResultsPage() {
         simulationId={simulationId}
         simulationName={simulationName}
         periods={periods}
-      /><ResultsTabs />
+      />
+      <ResultsTabs />
 
       {loading && <p className="results-status">Loading experiment results...</p>}
       {error && <p className="results-error" role="alert">{error}</p>}
@@ -306,10 +307,10 @@ export default function CommunityResultsPage() {
       <div className="jump-links">
         <span>Go to</span>
         {[
-          { label: "Energy", id: "energy", color: colors.green },
-          { label: "Economics", id: "economics", color: colors.ochre },
-          { label: "Social", id: "social", color: colors.purple },
-          { label: "Environmental", id: "environmental", color: colors.blue }
+          { label: "Energy", id: "energy", color: colors.energy },
+          { label: "Economics", id: "economics", color: colors.economic },
+          { label: "Social", id: "social", color: colors.social },
+          { label: "Environmental", id: "environmental", color: colors.environmental }
         ].map(section => (
           <button
             key={section.id}
@@ -327,15 +328,31 @@ export default function CommunityResultsPage() {
           description={`${periodDisplayLabel} community savings`}
           value={kpis.totalSaved ? `${kpis.totalSaved.value.toFixed(0)} €` : "—"}
           className="summary-card"
+          icon={
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 3v18h18" />
+              <path d="M8 17v-5" />
+              <path d="M13 17V8" />
+              <path d="M18 17v-3" />
+            </svg>
+          }
           info="Savings achieved by the community compared with purchasing all consumed electricity from the grid."
         />
 
         <IndicatorCard
           section="energy"
           title="Self-sufficiency"
-          description="Consumption covered by own resources"
+          description="Own-generation coverage"
           value={kpis.selfSufficiency ? `${(kpis.selfSufficiency.value * 100).toFixed(1)} %` : "—"}
           className="summary-card"
+          icon={
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="7" width="18" height="10" rx="2" />
+              <path d="M22 11v2" />
+              <path d="M9 12h4" />
+              <path d="M11 10v4" />
+            </svg>
+          }
           info={
             <>
               <p>Total community demand covered by locally generated energy, either consumed directly or stored in batteries.</p>
@@ -350,6 +367,14 @@ export default function CommunityResultsPage() {
           description="Savings distribution equity"
           value={kpis.fairness ? kpis.fairness.value.toFixed(3) : "—"}
           className="summary-card"
+          icon={
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+          }
           info={
             <>
               <p>Compares members' savings per unit of generation.</p>
@@ -366,6 +391,12 @@ export default function CommunityResultsPage() {
             : `Net CO₂-eq reduction in ${selectedPeriodLabel || "the selected period"}`}
           value={kpis.avoidedEmissions ? `${kpis.avoidedEmissions.value.toFixed(0)} kg` : "—"}
           className="summary-card"
+          icon={
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+            </svg>
+          }
           info={
             <>
               <p>Net CO₂-equivalent emissions avoided after accounting for grid imports and equipment emissions.</p>
@@ -375,7 +406,7 @@ export default function CommunityResultsPage() {
       </section>
 
       <section id="energy" className="result-section">
-        <SectionHeading title="Energy" color={colors.green} />
+        <SectionHeading title="Energy" color={colors.energy} />
         <div className="energy-cards">
           <IndicatorCard
             section="energy"
@@ -396,19 +427,19 @@ export default function CommunityResultsPage() {
                     label: "Own resources",
                     value: ownResources,
                     quantity: totalLoad != null ? (totalLoad * ownResources / 100).toFixed(1) : "—",
-                    color: colors.green
+                    color: colors.own
                   },
                   {
                     label: "Grid",
                     value: grid,
                     quantity: totalLoad != null ? (totalLoad * grid / 100).toFixed(1) : "—",
-                    color: colors.red
+                    color: colors.grid
                   },
                   {
                     label: "P2P exchange",
                     value: p2p,
                     quantity: totalLoad != null ? (totalLoad * p2p / 100).toFixed(1) : "—",
-                    color: colors.blue
+                    color: colors.p2p
                   }
                 ]}
               />
@@ -417,17 +448,17 @@ export default function CommunityResultsPage() {
                 {
                   label: "Own resources",
                   value: `${ownResources.toFixed(1)} %`,
-                  color: colors.green
+                  color: colors.own
                 },
                 {
                   label: "Grid",
                   value: `${grid.toFixed(1)} %`,
-                  color: colors.red
+                  color: colors.grid
                 },
                 {
                   label: "P2P exchange",
                   value: `${p2p.toFixed(1)} %`,
-                  color: colors.blue
+                  color: colors.p2p
                 }
               ]} />
             </div>
@@ -448,9 +479,15 @@ export default function CommunityResultsPage() {
               </>
             }
           >
-            <div className="meter"><span style={{ width: kpis.selfConsumption?.value != null
-                ? `${(kpis.selfConsumption.value * 100).toFixed(1)}%`
-                : "—"} } /></div>
+            <div className="meter">
+              <span
+                style={{
+                  width: kpis.selfConsumption?.value != null
+                    ? `${(kpis.selfConsumption.value * 100).toFixed(1)}%`
+                    : "0%"
+                }}
+              />
+            </div>
           </IndicatorCard>
 
           <IndicatorCard
@@ -459,45 +496,46 @@ export default function CommunityResultsPage() {
             description="Distribution of excess generated electricity"
             info="Shows how the community's surplus electricity is distributed between P2P energy exchanges and exports to the grid."
           >
-          <div className="donut-card-content">
-            <DonutChart
-              totalConsumption={totalEnergySurplus != null ? totalEnergySurplus.toFixed(1) : "—"}
-              label="SURPLUS kWh"
-              segments={[
+            <div className="donut-card-content">
+              <DonutChart
+                totalConsumption={totalEnergySurplus != null ? totalEnergySurplus.toFixed(1) : "—"}
+                label="SURPLUS kWh"
+                segments={[
+                  {
+                    label: "P2P exchange",
+                    value: p2pSurplusPercent,
+                    quantity: totalEnergySurplus != null
+                      ? (totalEnergySurplus * p2pSurplus).toFixed(1)
+                      : "—",
+                    color: colors.p2p
+                  },
+                  {
+                    label: "Grid export",
+                    value: otherSurplusPercent,
+                    quantity: totalEnergySurplus != null
+                      ? (totalEnergySurplus * (1 - p2pSurplus)).toFixed(1)
+                      : "—",
+                    color: colors.grid
+                  }
+                ]}
+              />
+
+              <Legend items={[
                 {
                   label: "P2P exchange",
-                  value: p2pSurplusPercent,
-                  quantity: totalEnergySurplus != null
-                    ? (totalEnergySurplus * p2pSurplus).toFixed(1)
-                    : "—",
-                  color: colors.blue
+                  value: p2pSurplusPercent != null ? `${p2pSurplusPercent.toFixed(1)} %` : "—",
+                  color: colors.p2p
                 },
                 {
                   label: "Grid export",
-                  value: otherSurplusPercent,
-                  quantity: totalEnergySurplus != null
-                    ? (totalEnergySurplus * (1 - p2pSurplus)).toFixed(1)
-                    : "—",
-                  color: colors.red
+                  value: otherSurplusPercent != null ? `${otherSurplusPercent.toFixed(1)} %` : "—",
+                  color: colors.grid
                 }
-              ]}
-            />
-
-            <Legend items={[
-              {
-                label: "P2P exchange",
-                value: p2pSurplusPercent != null ? `${p2pSurplusPercent.toFixed(1)} %` : "—",
-                color: colors.blue
-              },
-              {
-                label: "Grid export",
-                value: otherSurplusPercent != null ? `${otherSurplusPercent.toFixed(1)} %` : "—",
-                color: colors.red
-              }
-            ]} />
-          </div>
-        </IndicatorCard>
+              ]} />
+            </div>
+          </IndicatorCard>
         </div>
+
         {period === "annual" && (
           <IndicatorCard
             section="energy"
@@ -506,140 +544,139 @@ export default function CommunityResultsPage() {
             className="chart-card"
             info="Hover over a segment to see its share and energy. Click a period to view its total energy consumption."
           >
-          <div className="chart-heading">
-            <Legend items={[
-              { label: "Own resources", color: colors.green },
-              { label: "Grid", color: colors.red },
-              { label: "P2P exchange", color: colors.blue }
-            ]} />
-          </div>
-          <div className="coverage-chart-layout" role="group" aria-label="Consumption coverage by period">
-            <div className="coverage-y-axis-title">Total demand (kWh)</div>
-            <div className="coverage-y-axis" aria-label="Total load in kilowatt-hours">
-              {coverageTicks.map(tick => (
-                <span
-                  className="coverage-y-tick"
-                  key={tick.position}
-                  style={{ top: `${tick.position}%` }}
-                >
-                  {hasTotalLoad
-                    ? tick.value.toLocaleString("en-GB", {
-                      maximumFractionDigits: coverageTickFractionDigits
-                    })
-                    : "—"} kWh
-                </span>
-              ))}
+            <div className="chart-heading">
+              <Legend items={[
+                { label: "Own resources", color: colors.own },
+                { label: "Grid", color: colors.grid },
+                { label: "P2P exchange", color: colors.p2p }
+              ]} />
             </div>
-            <div className="coverage-chart-main">
-              <div className="coverage-plot">
-                <div className="coverage-gridlines" aria-hidden="true">
-                  {coverageTicks.map(tick => (
-                    <span
-                      className="coverage-gridline"
-                      key={tick.position}
-                      style={{ top: `${tick.position}%` }}
-                    />
-                  ))}
-                </div>
-                {coverageData.map(item => {
-                  const segments = [
-                    { label: "Own resources", value: item.own, quantity: item.ownKwh, color: colors.green },
-                    { label: "Grid", value: item.grid, quantity: item.gridKwh, color: colors.red },
-                    { label: "P2P exchange", value: item.p2p, quantity: item.p2pKwh, color: colors.blue }
-                  ];
-                  const isRightAligned = coverageData.findIndex(period => period.id === item.id)
-                    >= coverageData.length / 2;
-                  const barHeight = item.totalLoad != null
-                    ? Math.max(0, item.totalLoad / chartScale * 100)
-                    : 0;
-
-                  return (
-                    <div
-                      className={`stack-column${hoveredCoverage?.periodId === item.id ? " is-hovered" : ""}${selectedCoveragePeriodId === item.id ? " is-selected" : ""}`}
-                      key={item.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-pressed={selectedCoveragePeriodId === item.id}
-                      aria-label={`Select ${item.label}; total consumption ${item.totalLoad != null ? item.totalLoad.toFixed(1) : "unavailable"} kWh`}
-                      onClick={() => setSelectedCoveragePeriodId(item.id)}
-                      onKeyDown={event => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          setSelectedCoveragePeriodId(item.id);
-                        }
-                      }}
-                    >
-                      <div className="stack-bars" style={{ height: `${barHeight}%` }}>
-                        {segments.map(segment => (
-                          <i
-                            key={segment.label}
-                            style={{ height: `${segment.value}%`, background: segment.color }}
-                            onMouseEnter={event => showCoverageTooltip(event, item, segment)}
-                            onMouseMove={event => showCoverageTooltip(event, item, segment)}
-                            onMouseLeave={() => setHoveredCoverage(null)}
-                          />
-                        ))}
-                      </div>
-
-                      {hoveredCoverage?.periodId === item.id && (
-                        <div
-                          className={`donut-tooltip coverage-tooltip${isRightAligned ? " is-right-aligned" : ""}`}
-                          style={{
-                            "--tooltip-color": hoveredCoverage.color,
-                            left: isRightAligned ? "auto" : `${coverageMousePosition.x}px`,
-                            right: isRightAligned ? ".75rem" : "auto",
-                            top: `${coverageMousePosition.y}px`
-                          }}
-                        >
-                          <strong>{hoveredCoverage.label}</strong>
-                          <span>
-                            {hoveredCoverage.value.toFixed(1)} % ·{" "}
-                            {hoveredCoverage.quantity != null
-                              ? `${hoveredCoverage.quantity.toFixed(1)} kWh`
-                              : "—"}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              <div
-                className="coverage-period-labels"
-                style={{ gridTemplateColumns: `repeat(${Math.max(coverageData.length, 1)}, minmax(0, 1fr))` }}
-              >
-                {coverageData.map(item => (
+            <div className="coverage-chart-layout" role="group" aria-label="Consumption coverage by period">
+              <div className="coverage-y-axis-title">Total demand (kWh)</div>
+              <div className="coverage-y-axis" aria-label="Total load in kilowatt-hours">
+                {coverageTicks.map(tick => (
                   <span
-                    className={selectedCoveragePeriodId === item.id ? "is-selected" : ""}
-                    key={item.id}
-                    title={item.label}
+                    className="coverage-y-tick"
+                    key={tick.position}
+                    style={{ top: `${tick.position}%` }}
                   >
-                    {periodType === "month" ? item.label.slice(0, 3) : item.label}
+                    {hasTotalLoad
+                      ? tick.value.toLocaleString("en-GB", {
+                        maximumFractionDigits: coverageTickFractionDigits
+                      })
+                      : "—"} kWh
                   </span>
                 ))}
               </div>
-              <div className="coverage-x-axis-title">Period</div>
-            </div>
-          </div>
-          {selectedCoverage && (
-            <p className="coverage-selected-total" role="status">
-              Total energy consumed in {selectedCoverage.label}:{" "}
-              <strong>
-                {selectedCoverage.totalLoad != null
-                  ? selectedCoverage.totalLoad.toLocaleString("en-GB", {
-                    maximumFractionDigits: 1
-                  })
-                  : "—"} kWh
-              </strong>
-            </p>
-          )}
+              <div className="coverage-chart-main">
+                <div className="coverage-plot">
+                  <div className="coverage-gridlines" aria-hidden="true">
+                    {coverageTicks.map(tick => (
+                      <span
+                        className="coverage-gridline"
+                        key={tick.position}
+                        style={{ top: `${tick.position}%` }}
+                      />
+                    ))}
+                  </div>
+                  {coverageData.map(item => {
+                    const segments = [
+                      { label: "Own resources", value: item.own, quantity: item.ownKwh, color: colors.own },
+                      { label: "Grid", value: item.grid, quantity: item.gridKwh, color: colors.grid },
+                      { label: "P2P exchange", value: item.p2p, quantity: item.p2pKwh, color: colors.p2p }
+                    ];
+                    const isRightAligned = coverageData.findIndex(period => period.id === item.id)
+                      >= coverageData.length / 2;
+                    const barHeight = item.totalLoad != null
+                      ? Math.max(0, item.totalLoad / chartScale * 100)
+                      : 0;
 
+                    return (
+                      <div
+                        className={`stack-column${hoveredCoverage?.periodId === item.id ? " is-hovered" : ""}${selectedCoveragePeriodId === item.id ? " is-selected" : ""}`}
+                        key={item.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={selectedCoveragePeriodId === item.id}
+                        aria-label={`Select ${item.label}; total consumption ${item.totalLoad != null ? item.totalLoad.toFixed(1) : "unavailable"} kWh`}
+                        onClick={() => setSelectedCoveragePeriodId(item.id)}
+                        onKeyDown={event => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            setSelectedCoveragePeriodId(item.id);
+                          }
+                        }}
+                      >
+                        <div className="stack-bars" style={{ height: `${barHeight}%` }}>
+                          {segments.map(segment => (
+                            <i
+                              key={segment.label}
+                              style={{ height: `${segment.value}%`, background: segment.color }}
+                              onMouseEnter={event => showCoverageTooltip(event, item, segment)}
+                              onMouseMove={event => showCoverageTooltip(event, item, segment)}
+                              onMouseLeave={() => setHoveredCoverage(null)}
+                            />
+                          ))}
+                        </div>
+
+                        {hoveredCoverage?.periodId === item.id && (
+                          <div
+                            className={`donut-tooltip coverage-tooltip${isRightAligned ? " is-right-aligned" : ""}`}
+                            style={{
+                              "--tooltip-color": hoveredCoverage.color,
+                              left: isRightAligned ? "auto" : `${coverageMousePosition.x}px`,
+                              right: isRightAligned ? ".75rem" : "auto",
+                              top: `${coverageMousePosition.y}px`
+                            }}
+                          >
+                            <strong>{hoveredCoverage.label}</strong>
+                            <span>
+                              {hoveredCoverage.value.toFixed(1)} % ·{" "}
+                              {hoveredCoverage.quantity != null
+                                ? `${hoveredCoverage.quantity.toFixed(1)} kWh`
+                                : "—"}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div
+                  className="coverage-period-labels"
+                  style={{ gridTemplateColumns: `repeat(${Math.max(coverageData.length, 1)}, minmax(0, 1fr))` }}
+                >
+                  {coverageData.map(item => (
+                    <span
+                      className={selectedCoveragePeriodId === item.id ? "is-selected" : ""}
+                      key={item.id}
+                      title={item.label}
+                    >
+                      {periodType === "month" ? item.label.slice(0, 3) : item.label}
+                    </span>
+                  ))}
+                </div>
+                <div className="coverage-x-axis-title">Period</div>
+              </div>
+            </div>
+            {selectedCoverage && (
+              <p className="coverage-selected-total" role="status">
+                Total energy consumed in {selectedCoverage.label}:{" "}
+                <strong>
+                  {selectedCoverage.totalLoad != null
+                    ? selectedCoverage.totalLoad.toLocaleString("en-GB", {
+                      maximumFractionDigits: 1
+                    })
+                    : "—"} kWh
+                </strong>
+              </p>
+            )}
           </IndicatorCard>
         )}
       </section>
 
       <section id="economics" className="result-section">
-        <SectionHeading title="Economics" color={colors.ochre}/>
+        <SectionHeading title="Economics" color={colors.economic} />
         <div className="economics-summary-grid">
           <IndicatorCard
             section="economics"
@@ -664,6 +701,7 @@ export default function CommunityResultsPage() {
               </div>
             )}
           </IndicatorCard>
+
           <IndicatorCard
             section="economics"
             title="Total saved"
@@ -683,7 +721,6 @@ export default function CommunityResultsPage() {
           </IndicatorCard>
         </div>
 
-
         {period === "annual" && (
           <IndicatorCard
             section="economics"
@@ -692,63 +729,62 @@ export default function CommunityResultsPage() {
             className="table-card"
             info="Compares the estimated electricity costs without the community with the actual costs under the community energy-sharing model. The difference represents the savings achieved in each period."
           >
-          <div className="table-scroll">
-            <table className="results-table">
-              <thead>
-                <tr>
-                  {[
-                    [periodType === "month" ? "Month" : periodType === "season" ? "Season" : "Period", 0],
-                    ["Bill without community", 1],
-                    ["Bill with community", 2],
-                    ["Saved", 3]
-                  ].map(([label, key]) => (
-                    <th key={key} aria-sort={billSort.key === key ? (billSort.direction === "asc" ? "ascending" : "descending") : "none"}>
-                      <div className="table-sort-heading">
-                        <span>{label}</span>
-                        <span className="table-sort-triangles">
-                          <button
-                            type="button"
-                            className={`table-sort-triangle${billSort.key === key && billSort.direction === "asc" ? " is-active" : ""}`}
-                            aria-label="Sort from lowest to highest"
-                            title="Sort from lowest to highest"
-                            aria-pressed={billSort.key === key && billSort.direction === "asc"}
-                            onClick={() => setBillSort({ key, direction: "asc" })}
-                          >▲</button>
-                          <button
-                            type="button"
-                            className={`table-sort-triangle${billSort.key === key && billSort.direction === "desc" ? " is-active" : ""}`}
-                            aria-label="Sort from highest to lowest"
-                            title="Sort from highest to lowest"
-                            aria-pressed={billSort.key === key && billSort.direction === "desc"}
-                            onClick={() => setBillSort({ key, direction: "desc" })}
-                          >▼</button>
-                        </span>
-                      </div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sortedMonthlyBills.map((row, index) => (
-                  <tr key={`${row[0]}-${index}`}>
-                    <td>{row[0]}</td>
-                    <td>{formatEuro(row[1])}</td>
-                    <td>{formatEuro(row[2])}</td>
-                    <td className="saving-cell">{formatEuro(row[3])}</td>
+            <div className="table-scroll">
+              <table className="results-table">
+                <thead>
+                  <tr>
+                    {[
+                      [periodType === "month" ? "Month" : periodType === "season" ? "Season" : "Period", 0],
+                      ["Bill without community", 1],
+                      ["Bill with community", 2],
+                      ["Saved", 3]
+                    ].map(([label, key]) => (
+                      <th key={key} aria-sort={billSort.key === key ? (billSort.direction === "asc" ? "ascending" : "descending") : "none"}>
+                        <div className="table-sort-heading">
+                          <span>{label}</span>
+                          <span className="table-sort-triangles">
+                            <button
+                              type="button"
+                              className={`table-sort-triangle${billSort.key === key && billSort.direction === "asc" ? " is-active" : ""}`}
+                              aria-label="Sort from lowest to highest"
+                              title="Sort from lowest to highest"
+                              aria-pressed={billSort.key === key && billSort.direction === "asc"}
+                              onClick={() => setBillSort({ key, direction: "asc" })}
+                            >▲</button>
+                            <button
+                              type="button"
+                              className={`table-sort-triangle${billSort.key === key && billSort.direction === "desc" ? " is-active" : ""}`}
+                              aria-label="Sort from highest to lowest"
+                              title="Sort from highest to lowest"
+                              aria-pressed={billSort.key === key && billSort.direction === "desc"}
+                              onClick={() => setBillSort({ key, direction: "desc" })}
+                            >▼</button>
+                          </span>
+                        </div>
+                      </th>
+                    ))}
                   </tr>
-                ))}
-                <tr className="total-row">
-                  <td>{billTotalLabel}</td>
-                  <td>{formatEuro(totalBillWithoutCommunity)}</td>
-                  <td>{formatEuro(totalBillWithCommunity)}</td>
-                  <td className="saving-cell">{formatEuro(totalSaved)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {sortedMonthlyBills.map((row, index) => (
+                    <tr key={`${row[0]}-${index}`}>
+                      <td>{row[0]}</td>
+                      <td>{formatEuro(row[1])}</td>
+                      <td>{formatEuro(row[2])}</td>
+                      <td className="saving-cell">{formatEuro(row[3])}</td>
+                    </tr>
+                  ))}
+                  <tr className="total-row">
+                    <td>{billTotalLabel}</td>
+                    <td>{formatEuro(totalBillWithoutCommunity)}</td>
+                    <td>{formatEuro(totalBillWithCommunity)}</td>
+                    <td className="saving-cell">{formatEuro(totalSaved)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </IndicatorCard>
         )}
-
 
         <div className="economics-subsection">
           <div className="economics-subsection-heading">
@@ -785,12 +821,10 @@ export default function CommunityResultsPage() {
             />
           </div>
         </div>
-
       </section>
 
-
       <section id="social" className="result-section">
-        <SectionHeading title="Social" color={colors.purple} />
+        <SectionHeading title="Social" color={colors.social} />
         <div className="two-cards">
           <IndicatorCard
             section="social"
@@ -805,7 +839,18 @@ export default function CommunityResultsPage() {
                 <p>Values closer to 1 indicate a more even distribution, while lower values indicate greater differences.</p>
               </>
             }
-          />
+          >
+            <div className="meter">
+              <span
+                style={{
+                  width: kpis.fairness?.value != null
+                    ? `${Math.min(100, Math.max(0, kpis.fairness.value * 100)).toFixed(1)}%`
+                    : "0%"
+                }}
+              />
+            </div>
+          </IndicatorCard>
+
           <IndicatorCard
             section="social"
             title="Self-sufficiency gap"
@@ -814,12 +859,12 @@ export default function CommunityResultsPage() {
               ? `${(kpis.selfSufficiencyGap.value * 100).toFixed(1)} pp`
               : "—"}
             info="Gap between the highest and lowest member self-sufficiency. Smaller gaps mean more similar self-sufficiency."
-          />
+          >
+          </IndicatorCard>
         </div>
       </section>
-
       <section id="environmental" className="result-section">
-        <SectionHeading title="Environmental" color={colors.blue} />
+        <SectionHeading title="Environmental" color={colors.environmental} />
         <div className="two-cards">
           <IndicatorCard
             section="environmental"
@@ -835,18 +880,22 @@ export default function CommunityResultsPage() {
               <>
                 <p>Net CO₂-equivalent emissions avoided after accounting for grid imports and equipment emissions.</p>
               </>
-            }>
+            }
+          >
             <div className="emissions-explainer">
-              <strong> {emissionsReductionPercent != null
-                ? `${emissionsReductionPercent.toFixed(0)}% fewer emissions than without the community.`
-                : "—"}
+              <strong>
+                {emissionsReductionPercent != null
+                  ? `${emissionsReductionPercent.toFixed(0)}% fewer emissions than without the community.`
+                  : "—"}
               </strong>
-              <p>  {kpis.environmentalImpact?.value != null
-                ? `Equivalent to ${(kpis.environmentalImpact.value * 100).toFixed(0)}% of the emissions generated by purchasing all energy from the grid.`
-                : "—"}
+              <p>
+                {kpis.environmentalImpact?.value != null
+                  ? `Equivalent to ${(kpis.environmentalImpact.value * 100).toFixed(0)}% of the emissions generated by purchasing all energy from the grid.`
+                  : "—"}
               </p>
             </div>
           </IndicatorCard>
+
           <IndicatorCard
             section="environmental"
             title="Carbon payback time"

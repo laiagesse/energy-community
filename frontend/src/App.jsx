@@ -10,6 +10,7 @@ import ProsumersPage, { ProsumerFormPage } from "./pages/ProsumersPage";
 import AlternativesPage from "./pages/AlternativesPage";
 import ReviewPage from "./pages/ReviewPage";
 import CompareSimulationsPage from "./pages/CompareSimulationsPage";
+import HomePage from "./pages/HomePage";
 
 import { WizardProvider } from "./context/WizardContext";
 import SimulationsResultsPage from "./pages/SimulationsResultsPage";
@@ -24,7 +25,7 @@ function Placeholder({ title }) {
 
 export default function App() {
   return <WizardProvider><Routes><Route element={<SiteLayout />}>
-    <Route path="/" element={<Placeholder title="Home" />} />
+    <Route path="/" element={<HomePage />} />
     <Route path="/configure/data" element={<DataStartPage />} />
     <Route path="/configure/community" element={<CommunityPage/>} />
     <Route path="/configure/prosumers" element={<ProsumersPage/>}/>
