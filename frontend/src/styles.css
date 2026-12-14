@@ -6951,22 +6951,18 @@ input:focus-visible {
 }
 
 .site-footer {
-  margin-top: 3rem;
+  margin-top: auto;
   border-top: .0625rem solid var(--color-border);
   background: var(--color-white);
-  color: var(--color-text);
 }
 
 .footer-inner {
-  width: min(94%, 120rem);
-  max-width: 120rem;
-  margin-inline: auto;
-  padding: 1.5rem 0;
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: .75rem var(--page-gutter);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1.5rem 2.5rem;
+  justify-content: right;
 }
 
 .footer-brand-block {
@@ -6999,8 +6995,9 @@ input:focus-visible {
 .footer-logos {
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
-  gap: 1.25rem 2rem;
+  gap: 1rem 1.75rem;
 }
 
 .footer-logo-link,
@@ -7009,13 +7006,13 @@ input:focus-visible {
 .footer-logo-link:visited {
   display: inline-flex;
   align-items: center;
-  text-decoration: none;
-  opacity: 1;
-  transform: none;
+  opacity: .92;
+  transition: opacity .15s ease, transform .15s ease;
 }
 
 .footer-logo {
   display: block;
+  height: 3.5rem;
   width: auto;
   object-fit: contain;
 }
@@ -7028,16 +7025,32 @@ input:focus-visible {
   height: 4.75rem;
 }
 
+.footer-logo-dops {
+  height: 2.15rem;
+  width: auto;
+}
+
+.footer-logo-kuleuven {
+  height: 2rem;
+  width: auto;
+  border-radius: .15rem;
+}
+
 .footer-logo-divider {
   width: .0625rem;
-  height: 3.5rem;
+  height: 1.85rem;
   background: var(--color-border);
+  flex-shrink: 0;
 }
 
 @media (max-width: 40rem) {
   .footer-inner {
     width: calc(100% - 2rem);
     padding: 1.25rem 0;
+  }
+
+  .footer-logo {
+    height: 1.95rem;
   }
 
   .footer-logo-divider {

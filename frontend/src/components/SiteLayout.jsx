@@ -5,13 +5,14 @@ import {
   SlidersHorizontal,
   BarChart3,
   Info,
-  Layers,
+  BookOpen,
   Mail,
   Globe,
   ChevronDown,
   Check,
 } from "lucide-react";
 import SiteFooter from "./SiteFooter";
+import ThemeSwitcher from "./ThemeSwitcher";
 
 const LANGUAGES = [
   { code: "EN", label: "English" },
@@ -22,13 +23,13 @@ const NAV_ITEMS = [
   { to: "/", label: "Home", icon: Home, end: true },
   {
     to: "/configure/data",
-    label: "Configure Simulation",
+    label: "Simulation",
     icon: SlidersHorizontal,
     matchPrefix: "/configure",
   },
-  { to: "/results", label: "Analyze Results", icon: BarChart3 },
+  { to: "/results", label: "Results", icon: BarChart3 },
   { to: "/how-it-works", label: "How It Works", icon: Info },
-  { to: "/examples", label: "Examples", icon: Layers },
+  { to: "/examples", label: "Manual", icon: BookOpen },
   { to: "/contact", label: "Contact", icon: Mail },
 ];
 
@@ -175,6 +176,8 @@ export default function SiteLayout() {
                 </ul>
               )}
             </div>
+
+            <ThemeSwitcher />
 
             <button
               className={`menu-toggle ${menuOpen ? "open" : ""}`}
