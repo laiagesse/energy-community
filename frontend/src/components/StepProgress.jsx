@@ -4,7 +4,7 @@ const DEFAULT_STEPS = [
   { label: "Data", path: "/configure/data" },
   { label: "Community", path: "/configure/community" },
   { label: "Prosumers", path: "/configure/prosumers" },
-  { label: "Alternatives", path: "/configure/alternatives" },
+  { label: "Scenarios", path: "/configure/alternatives" },
   { label: "Review", path: "/configure/review" },
 ];
 

@@ -30,9 +30,7 @@ export function RadioCard({
   );
 }
 
-export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv", disabled = false, templateUrl = "/templates/generation.csv"}) {
-  const uniqueId = useId();
-  const inputId = `${uniqueId}-${String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv", disabled = false, templateUrl }) {
   const [fileUrl, setFileUrl] = useState(null);
 
   useEffect(() => {
@@ -46,7 +44,7 @@ export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv"
   }, [file]);
 
   return (
-    <div className={`upload-row ${file ? "has-file" : ""} ${error ? "is-invalid" : ""}`}>
+    <div className={`upload-row ${file ? "has-file" : ""} ${error ? "is-invalid" : ""}`.trim()}>
       <div className="upload-main">
         <div className="upload-symbol" aria-hidden="true">
           <FileUp size={18} />
@@ -80,14 +78,10 @@ export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv"
       </div>
 
       <div className="upload-actions">
-        <label
-          className={`button-secondary upload-button ${disabled ? "is-disabled" : ""}`}
-          htmlFor={inputId}
-        >
+        <label className={`button-secondary upload-button ${disabled ? "is-disabled" : ""}`.trim()}>
           <Upload size={14} />
           <span>{file ? "Replace" : "Upload file"}</span>
           <input
-            id={inputId}
             type="file"
             accept={accept}
             disabled={disabled}
@@ -99,22 +93,36 @@ export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv"
           />
         </label>
 
-        <a className="button-template" href={templateUrl} download>
-          <Download size={14} />
-          <span>Template</span>
-        </a>
+        {templateUrl && (
+          <a className="button-template" href={templateUrl} download>
+            <Download size={14} />
+            <span>Template</span>
+          </a>
+        )}
       </div>
     </div>
   );
 }
 
 
-export function DataHeader({ step, eyebrow = "CONFIGURE SIMULATION", title, description }) {
+export function DataHeader({ step, totalSteps = 5, eyebrow = "CONFIGURE SIMULATION", title, description, action }) {
+  const showEyebrow = Boolean(eyebrow) || step != null;
+
   return (
     <header className="page-intro">
-      <span className="eyebrow">{eyebrow}{step != null ? ` · STEP ${step} OF 5` : ""}</span>
-      <h1>{title}</h1>
-      <p>{description}</p>
+      {showEyebrow && (
+        <span className="eyebrow">
+          {eyebrow}
+          {step != null ? `${eyebrow ? " · " : ""}STEP ${step} OF ${totalSteps}` : ""}
+        </span>
+      )}
+      <div className="page-intro-row">
+        <div>
+          <h1>{title}</h1>
+          {description && <p>{description}</p>}
+        </div>
+        {action}
+      </div>
     </header>
   );
 }
@@ -138,12 +146,14 @@ export function Field({
   step = "any", help, required = false, invalid = false, error, id, name,
   onBlur, disabled = false,
 }) {
+  const fallbackId = useId();
   const hasError = invalid || !!error;
-  const inputId = id || name || `field-${String(label).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  const inputId = id || name || fallbackId;
   const errorId = `${inputId}-error`;
   const helpId = `${inputId}-help`;
+
   return (
-    <label className={`wizard-field ${hasError ? "is-invalid" : ""}`} htmlFor={inputId}>
+    <label className={`wizard-field ${hasError ? "is-invalid" : ""}`.trim()} htmlFor={inputId}>
       <span>{label}{required && <i> *</i>}</span>
       <div className="wizard-input-wrap">
         <input
@@ -153,6 +163,7 @@ export function Field({
           value={value ?? ""}
           onChange={event => onChange?.(event.target.value)}
           onBlur={onBlur}
+          onWheel={type === "number" ? (event) => event.currentTarget.blur() : undefined}
           placeholder={placeholder}
           min={min}
           max={max}
@@ -175,12 +186,15 @@ export function DataFooter({
   disabled = false, previousTo,
 }) {
   const navigate = useNavigate();
+  const [isPending, setIsPending] = useState(false);
+  const isBlocked = disabled || isPending;
+
   return (
     <footer className="wizard-footer">
       <button
         type="button"
         className="button-secondary"
-        disabled={step <= 1}
+        disabled={step <= 1 || isPending}
         onClick={() => previousTo && navigate(previousTo)}
       >
         Previous
@@ -192,11 +206,16 @@ export function DataFooter({
       <button
         type="button"
         className="button-primary"
-        disabled={disabled}
+        disabled={isBlocked}
         onClick={async () => {
-          const result = await onNext?.();
-          if (result !== false && nextTo) navigate(nextTo);
-          else if (!onNext && nextTo) navigate(nextTo);
+          if (isBlocked) return;
+          setIsPending(true);
+          try {
+            const result = await onNext?.();
+            if (result !== false && nextTo) navigate(nextTo);
+          } finally {
+            setIsPending(false);
+          }
         }}
       >
         {nextLabel} <span aria-hidden="true">→</span>

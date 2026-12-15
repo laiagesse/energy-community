@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useWizard } from "../context/WizardContext";
-import {Field, SectionCard, DataFooter, DataHeader, RadioCard} from "../components/WizardUI";
+import { Field, SectionCard, DataFooter, DataHeader, RadioCard } from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
 
 const groups = [
@@ -24,8 +24,7 @@ const groups = [
   },
   {
     title: "Lifespan",
-    description:
-      "Expected operational lifetime of each technology.",
+    description: "Expected lifespan of each technology.",
     fields: [
       ["pvLife", "Solar PV", "years", "25"],
       ["windLife", "Wind", "years", "30"],
@@ -61,7 +60,7 @@ const rules = [
   },
 ];
 
-const exampleValues = {
+const defaultValues = {
   pvCost: "1000",
   windCost: "2000",
   batteryCost: "800",
@@ -81,41 +80,51 @@ const exampleValues = {
 export default function CommunityPage() {
   const { community, setCommunity } = useWizard();
   const form = community;
+
   const update = (key, value) => {
-    setCommunity((previous) => ({ ...previous, [key]: value }));
-  };
-  const fillExample = () => {
-    setCommunity({ ...exampleValues });
+    const normalized = typeof value === "string" ? value.replace(",", ".") : value;
+    setCommunity((previous) => ({ ...previous, [key]: normalized }));
   };
 
   const [showErrors, setShowErrors] = useState(false);
 
-  // verificació fields
+  const fillDefaults = () => {
+    setCommunity({ ...defaultValues });
+    setShowErrors(false);
+  };
+
   const numericError = (key) => {
     const value = String(form[key] ?? "").trim().replace(",", ".");
     if (!value) return "This field is required.";
-    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return "Enter a valid number (zero or a positive value).";
-    if (["pvCost", "windCost", "batteryCost"].includes(key) && Number(value) <= 0) return "Enter a value greater than 0.";
-    if (["pvLife", "windLife", "batteryLife"].includes(key) && (!Number.isInteger(Number(value)) || Number(value) <= 0)) return "Enter a whole number greater than 0.";
+
+    const isNonNegativeFormat = /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value);
+    const num = Number(value);
+
+    if (["pvLife", "windLife", "batteryLife"].includes(key)) {
+      if (!isNonNegativeFormat || !Number.isInteger(num) || num <= 0) {
+        return "Enter a whole number greater than 0.";
+      }
+      return "";
+    }
+
+    if (!isNonNegativeFormat) return "Enter 0 or a positive value.";
     return "";
   };
-  
-  const errors = Object.fromEntries([
-    ...groups.flatMap(g => g.fields.map(([key]) => key)),
-    "batteryChargePrice"
-  ].map(key => [key, numericError(key)]));
+
+  const fieldKeys = [
+    ...groups.flatMap((g) => g.fields.map(([key]) => key)),
+    "batteryChargePrice",
+  ];
+
+  const errors = Object.fromEntries(
+    fieldKeys.map((key) => [key, numericError(key)])
+  );
 
   const hasErrors =
     Object.values(errors).some(Boolean) ||
-    !rules.some(rule => rule.id === form.p2pRule);
+    !rules.some((rule) => rule.id === form.p2pRule);
 
-  // nomes mira si es un numero enter pel comentari final
-  const count = Object.entries(form).filter(
-    ([key, value]) =>
-      key !== "p2pRule" && String(value).trim() !== "" &&
-      Number.isFinite(Number(value))
-  ).length;
-
+  const count = fieldKeys.filter((key) => !errors[key]).length;
   const canContinue = !hasErrors;
 
   const next = () => {
@@ -129,19 +138,17 @@ export default function CommunityPage() {
         step={2}
         title="Community"
         description="Configure the community's installations, investment costs and energy-sharing strategy."
+        action={
+          <button
+            className="button-secondary"
+            type="button"
+            onClick={fillDefaults}
+          >
+            Fill with default values
+          </button>
+        }
       />
       <StepProgress current={2} />
-
-      <div className="section-title">
-        <h2>Community configuration</h2>
-        <button 
-          className="button-secondary"
-          type="button"
-          onClick={fillExample}
-        >
-          Fill with example values
-        </button>
-      </div>
 
       <div className="card-grid">
         {groups.map((group) => (
@@ -151,47 +158,40 @@ export default function CommunityPage() {
             description={group.description}
           >
             <div className="wizard-fields three-cols">
-              {group.fields.map(
-                ([key, label, unit, placeholder]) => (
-                  <div key={key} className={showErrors && errors[key] ? "validation-field-invalid" : ""}>
-                  <Field
-                    key={key}
-                    label={label}
-                    value={form[key]}
-                    onChange={(value) => update(key, value)}
-                    unit={unit}
-                    placeholder={`e.g. ${placeholder}`}
-                  />
-                  {showErrors && errors[key] && <p className="field-error">{errors[key]}</p>}
-                  </div>
-                )
-              )}
+              {group.fields.map(([key, label, unit, placeholder]) => (
+                <Field
+                  key={key}
+                  label={label}
+                  value={form[key]}
+                  onChange={(value) => update(key, value)}
+                  unit={unit}
+                  placeholder={`e.g. ${placeholder}`}
+                  error={showErrors ? errors[key] : ""}
+                />
+              ))}
             </div>
           </SectionCard>
         ))}
+
         <SectionCard
           title="Battery strategy"
           description="Maximum electricity price at which the battery can charge from the grid."
         >
           <div className="wizard-fields one-col">
-            <div className={showErrors && errors.batteryChargePrice ? "validation-field-invalid" : ""}>
             <Field
               label="Maximum purchase price for charging"
               value={form.batteryChargePrice}
-              onChange={(value) =>
-                update("batteryChargePrice", value)
-              }
+              onChange={(value) => update("batteryChargePrice", value)}
               unit="€/kWh"
               placeholder="e.g. 0.1677"
+              error={showErrors ? errors.batteryChargePrice : ""}
             />
-            {showErrors && errors.batteryChargePrice && <p className="field-error">{errors.batteryChargePrice}</p>}
-            </div>
           </div>
         </SectionCard>
       </div>
 
       <SectionCard
-        title="Energy sharing rule between members"
+        title="Energy sharing rule"
         description="Choose how surplus energy is allocated and traded between community members."
       >
         <div className="rule-grid">
@@ -209,21 +209,10 @@ export default function CommunityPage() {
         </div>
       </SectionCard>
 
-      <details className="advanced-locked">
-        <summary>
-          Advanced model parameters · 7 locked values (read-only)
-        </summary>
-
-        <p>
-          The model's internal parameters remain fixed to
-          ensure simulation consistency.
-        </p>
-      </details>
-
       <DataFooter
         step={2}
         status={`${count} of 10 fields completed`}
-        detail="Enter your own values or continue with the example configuration."
+        detail="Enter your own values or continue with the default configuration."
         nextTo="/configure/prosumers"
         previousTo="/configure/data"
         onNext={next}

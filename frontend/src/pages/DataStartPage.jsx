@@ -13,75 +13,112 @@ export default function DataStartPage() {
 
   const [showErrors, setShowErrors] = useState(false);
   const [fileErrors, setFileErrors] = useState({});
-  
-// Verificació fitxers
+
   const chooseFile = (kind, file) => {
     if (!file) return;
     let error = "";
 
     if (!file.name.toLowerCase().endsWith(".csv")) {
       error = "Please select a .csv file.";
+    } else if (file.size === 0) {
+      error = "The selected CSV file is empty.";
     }
-    // Guardem o eliminem el missatge d'error
-    setFileErrors(prev => ({ ...prev, [kind]: error }));
+
+    setFileErrors((prev) => ({ ...prev, [kind]: error }));
 
     if (error) {
       updateData({
-        [kind === "solar" ? "solarFile" : "windFile"]: null
+        [kind === "solar" ? "solarFile" : "windFile"]: null,
       });
       return;
     }
     updateData({
-      [kind === "solar" ? "solarFile" : "windFile"]: file
+      [kind === "solar" ? "solarFile" : "windFile"]: file,
     });
   };
-  
+
   const count = Number(!!solarFile) + Number(!!windFile);
-  const canContinue = source === "example" || count === 2;
+  const canContinue = source === "example" || (count === 2 && !fileErrors.solar && !fileErrors.wind);
+
   const next = () => {
     setShowErrors(true);
-    return !(source === "custom" && (!solarFile || !windFile || fileErrors.solar || fileErrors.wind));
+    return canContinue;
   };
-  
-  return <main className="page-width">
-    <DataHeader step={1} title="Energy Generation Data" description="Choose which solar and wind generation data you want to use for the simulation."/>
-    <StepProgress current={1} />
 
-    <div className="source-options">
-      <RadioCard
-        name="dataSource"
-        value="example"
-        selected={source === "example"}
-        onChange={(value) => updateData({ source: value })}
-        title="Try with example data"
-        description="Explore the simulation using predefined solar and wind production profiles."
-        note="Barcelona · 1 year of hourly data."
-      >
-      </RadioCard>
+  return (
+    <main className="page-width">
+      <DataHeader
+        step={1}
+        title="Energy Generation Data"
+        description="Choose which solar and wind generation data you want to use for the simulation."
+      />
+      <StepProgress current={1} />
 
-      <RadioCard
-        name="dataSource"
-        value="custom"
-        selected={source === "custom"}
-        onChange={(value) => updateData({ source: value })}
-        title="Upload your own data"
-        description="Upload the solar and wind production data for your location in CSV format."
-        note="CSV only · hourly generation data"
-      >
-      </RadioCard>
-    </div>
+      <div className="source-options">
+        <RadioCard
+          name="dataSource"
+          value="example"
+          selected={source === "example"}
+          onChange={(value) => {
+            updateData({ source: value });
+            setShowErrors(false);
+          }}
+          title="Try with default data"
+          description="Explore the simulation using predefined solar and wind production profiles."
+          note="Barcelona · 1 year of hourly data."
+        />
 
-    {source === "custom" && <SectionCard title="Generation data files" description={`${count} of 2 files uploaded`} className="upload-panel-react">
-      <UploadRow title="Solar photovoltaic production" file={solarFile} onFile={file => chooseFile("solar", file)} templateUrl="/templates/solar.csv" error={fileErrors.solar || (showErrors && !solarFile ? "Upload the solar production CSV file." : "")} />
-      <UploadRow title="Wind power production" file={windFile} onFile={file => chooseFile("wind", file)} templateUrl="/templates/wind.csv" error={fileErrors.wind || (showErrors && !windFile ? "Upload the wind production CSV file." : "")} />
-      <FileFormatGuide preset="generation" />
-    </SectionCard>}
+        <RadioCard
+          name="dataSource"
+          value="custom"
+          selected={source === "custom"}
+          onChange={(value) => {
+            updateData({ source: value });
+            setShowErrors(false);
+          }}
+          title="Upload your own data"
+          description="Upload the solar and wind production data for your location in CSV format."
+          note="CSV only · hourly generation data"
+        />
+      </div>
 
-    <DataFooter 
-      step={1} 
-      status={source === "example" ? "Example data selected" : `${count} of 2 files uploaded`} 
-      detail={source === "example" ? "Next step: Community" : canContinue ? "Files ready to continue" : "Upload both files to continue"} 
-      nextTo="/configure/community" 
-      onNext={next} />
-  </main>
+      {source === "custom" && (
+        <SectionCard
+          title="Generation data files"
+          description={`${count} of 2 files uploaded`}
+          className="upload-panel-react"
+        >
+          <UploadRow
+            title="Solar photovoltaic production"
+            file={solarFile}
+            onFile={(file) => chooseFile("solar", file)}
+            templateUrl="/templates/solar.csv"
+            error={fileErrors.solar || (showErrors && !solarFile ? "Upload the solar production CSV file." : "")}
+          />
+          <UploadRow
+            title="Wind power production"
+            file={windFile}
+            onFile={(file) => chooseFile("wind", file)}
+            templateUrl="/templates/wind.csv"
+            error={fileErrors.wind || (showErrors && !windFile ? "Upload the wind production CSV file." : "")}
+          />
+          <FileFormatGuide preset="generation" />
+        </SectionCard>
+      )}
+
+      <DataFooter
+        step={1}
+        status={source === "example" ? "Default data selected" : `${count} of 2 files uploaded`}
+        detail={
+          source === "example"
+            ? "Next step: Community"
+            : canContinue
+              ? "Files ready to continue"
+              : "Upload both files to continue"
+        }
+        nextTo="/configure/community"
+        onNext={next}
+      />
+    </main>
+  );
 }

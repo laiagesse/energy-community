@@ -1,4 +1,5 @@
-import { Check, CheckCheck, X, Lock } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Lock } from "lucide-react";
 import { useWizard } from "../context/WizardContext";
 import { SectionCard, DataFooter, DataHeader } from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
@@ -22,31 +23,45 @@ const P2P_RULES = [
   {
     id: "market",
     name: "Market price",
-    desc: "Each member sells at their own price.",
+    desc: "Members set their own selling prices, and energy is purchased from the cheapest available offer first.",
   },
   {
     id: "one-price",
     name: "Single price",
-    desc: "One price for everyone.",
+    desc: "All energy exchanges use the same price, determined by supply and demand.",
   },
   {
     id: "social",
     name: "Social priority",
-    desc: "Priority for those who have saved the least.",
+    desc: "Priority is given to members who have achieved the lowest savings so far.",
   },
   {
     id: "environmental",
     name: "Environmental priority",
-    desc: "Surplus energy goes to other members first.",
+    desc: "Surplus energy is traded with other community members before being exported to the grid.",
   },
 ];
 
+function formatDuration(totalMinutes) {
+  if (totalMinutes === 0) return "0 min";
+  if (totalMinutes < 60) return `${totalMinutes} min`;
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
+}
+
 export default function AlternativesPage() {
   const { alternatives, setAlternatives, community } = useWizard();
+  const [showErrors, setShowErrors] = useState(false);
+
   const selectedMonths = alternatives.selectedMonths ?? MONTHS.map((month) => month.id);
   const selectedP2P = alternatives.selectedP2P ?? [];
-
   const communityRule = community.p2pRule;
+
+  const effectiveSelectedP2P =
+    communityRule && !selectedP2P.includes(communityRule)
+      ? [communityRule, ...selectedP2P]
+      : selectedP2P;
 
   const updateSelection = (key, value) => {
     setAlternatives((previous) => ({
@@ -55,10 +70,16 @@ export default function AlternativesPage() {
     }));
   };
 
+  useEffect(() => {
+    if (communityRule && !selectedP2P.includes(communityRule)) {
+      updateSelection("selectedP2P", [communityRule, ...selectedP2P]);
+    }
+  }, [communityRule]);
+
   const toggleItem = (key, item) => {
     if (key === "selectedP2P" && item === communityRule) return;
 
-    const current = key === "selectedMonths" ? selectedMonths : selectedP2P;
+    const current = key === "selectedMonths" ? selectedMonths : effectiveSelectedP2P;
     updateSelection(
       key,
       current.includes(item)
@@ -68,29 +89,34 @@ export default function AlternativesPage() {
   };
 
   const allMonthsSelected = selectedMonths.length === MONTHS.length;
-  const totalSimulations = selectedMonths.length * selectedP2P.length;
-  const estimatedHours = (totalSimulations * 2) / 60;
-  const isDisabled = selectedMonths.length === 0 || selectedP2P.length === 0;
+  const totalScenarios = selectedMonths.length * effectiveSelectedP2P.length;
+  const estimatedMinutes = totalScenarios * 2;
+  const canContinue = selectedMonths.length > 0 && effectiveSelectedP2P.length > 0;
+
+  const next = () => {
+    setShowErrors(true);
+    return canContinue;
+  };
 
   return (
     <main className="page-width alternatives-page">
       <DataHeader
         step={4}
-        title="Alternatives to compare"
-        description="Choose the months and energy-sharing approaches you want to compare in the simulation."
+        title="Scenarios"
+        description="Choose the evaluation months and energy-sharing rules to compare in the simulation."
       />
 
       <StepProgress current={4} />
 
       <div className="alternatives-sections">
         <SectionCard
-          title="Months"
-          description="Select the months you want to include in the comparison. You can select all months or clear the selection."
+          title="Evaluation months"
+          description="Select the months you want to include in the comparison."
           action={
-            <div className="month-selection-actions">
+            <div className="quiet-toggle-group">
               <button
                 type="button"
-                className="button-secondary icon-text-button"
+                className="quiet-toggle-btn"
                 onClick={() =>
                   updateSelection(
                     "selectedMonths",
@@ -99,140 +125,130 @@ export default function AlternativesPage() {
                 }
                 disabled={allMonthsSelected}
               >
-                <CheckCheck size={14} />
                 Select all
               </button>
-
+              <span className="quiet-toggle-sep">·</span>
               <button
                 type="button"
-                className="button-secondary icon-text-button"
+                className="quiet-toggle-btn"
                 onClick={() => updateSelection("selectedMonths", [])}
                 disabled={selectedMonths.length === 0}
               >
-                <X size={14} />
                 Deselect all
               </button>
             </div>
           }
         >
-          <div className="check-chip-grid">
+          <div className="month-pill-grid">
             {MONTHS.map((month) => {
               const selected = selectedMonths.includes(month.id);
 
               return (
-                <label
+                <button
                   key={month.id}
-                  className={`check-chip ${selected ? "selected" : ""}`}
+                  type="button"
+                  aria-pressed={selected}
+                  className={`month-pill ${selected ? "selected" : ""}`}
+                  onClick={() => toggleItem("selectedMonths", month.id)}
                 >
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    onChange={() =>
-                      toggleItem("selectedMonths", month.id)
-                    }
-                  />
-
-                  <span className="factor-checkbox" aria-hidden="true">
-                    {selected && <Check size={11} strokeWidth={3} />}
-                  </span>
-
-                  <span>{month.label}</span>
-                </label>
+                  {month.label}
+                </button>
               );
             })}
           </div>
         </SectionCard>
 
         <SectionCard
-          title="Community energy-sharing approach"
-          description="Select the energy-sharing approaches you want to compare. The approach configured for your community is automatically included."
+          title="Energy sharing rules"
+          description="Select the rules to compare against the community baseline."
         >
           <div className="rule-grid">
             {P2P_RULES.map((rule) => {
               const isFixed = rule.id === communityRule;
-              const selected =
-                isFixed || selectedP2P.includes(rule.id);
+              const selected = isFixed || effectiveSelectedP2P.includes(rule.id);
 
               return (
-                <label
+                <button
                   key={rule.id}
-                  className={`rule-option ${
-                    selected ? "selected" : ""
-                  } ${isFixed ? "locked" : ""}`}
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={isFixed}
+                  className={`rule-option ${selected ? "selected" : ""} ${isFixed ? "locked" : ""}`}
+                  onClick={() => toggleItem("selectedP2P", rule.id)}
                 >
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    disabled={isFixed}
-                    onChange={() =>
-                      toggleItem("selectedP2P", rule.id)
-                    }
-                  />
-
-                  <span className="factor-checkbox" aria-hidden="true">
-                    {selected && <Check size={11} strokeWidth={3} />}
-                  </span>
-
-                  <span className="rule-option-content">
+                  <span className="rule-option-header">
                     <strong>{rule.name}</strong>
-                    <span>{rule.desc}</span>
-
                     {isFixed && (
-                      <span className="locked-note">
-                        <Lock size={12} />
-                        Required: selected in Community configuration
+                      <span className="baseline-badge">
+                        <Lock size={11} />
+                        Baseline
                       </span>
                     )}
                   </span>
-                </label>
+                  <span className="rule-option-desc">{rule.desc}</span>
+                </button>
               );
             })}
           </div>
         </SectionCard>
       </div>
 
-      <div className="alternatives-overview">
-        <SectionCard
-          title="Comparison summary"
-          description="The simulation will evaluate every combination of the selected months and sharing approaches."
-          className="overview-summary-card"
-        >
-          <div className="simulation-count">
-            <strong>{totalSimulations}</strong>
+      <section className="scenario-matrix-bar">
+        <div className="scenario-metric">
+          <span className="scenario-metric-label">Evaluation months</span>
+          <div className="scenario-metric-value">
+            <strong>{selectedMonths.length}</strong>
+            <span>of {MONTHS.length} months</span>
+          </div>
+        </div>
+
+        <div className="scenario-metric">
+          <span className="scenario-metric-label">Sharing rules</span>
+          <div className="scenario-metric-value">
+            <strong>{effectiveSelectedP2P.length}</strong>
+            <span>of {P2P_RULES.length} rules</span>
+          </div>
+        </div>
+
+        <div className="scenario-metric">
+          <span className="scenario-metric-label">Scenarios</span>
+          <div className="scenario-metric-value">
+            <strong>{totalScenarios}</strong>
             <span>
-              {totalSimulations === 1 ? "simulation" : "simulations"}
+              {selectedMonths.length} × {effectiveSelectedP2P.length} combinations
             </span>
           </div>
+        </div>
 
-          <p className="combination-summary">
-            {selectedMonths.length}{" "}
-            {selectedMonths.length === 1 ? "month" : "months"}
-            {" × "}
-            {selectedP2P.length}{" "}
-            {selectedP2P.length === 1
-              ? "sharing approach"
-              : "sharing approaches"}
-          </p>
+        <div className="scenario-metric">
+          <span className="scenario-metric-label">Estimated runtime</span>
+          <div className="scenario-metric-value">
+            <strong>{formatDuration(estimatedMinutes)}</strong>
+          </div>
+        </div>
+      </section>
 
-          <p className="combination-summary">
-            Estimated time: {estimatedHours.toFixed(1)} hours
-          </p>
-
-          {isDisabled && (
-            <p className="field-error" role="alert">
-              Select at least one month to continue.
-            </p>
-          )}
-        </SectionCard>
-      </div>
+      {showErrors && !canContinue && (
+        <p className="validation-summary">
+          Select at least one month to continue.
+        </p>
+      )}
 
       <DataFooter
         step={4}
-        status={`${totalSimulations} simulations ready`}
-        detail="Next step: review your configuration"
+        status={
+          totalScenarios === 1
+            ? "1 scenario configured"
+            : `${totalScenarios} scenarios configured`
+        }
+        detail={
+          canContinue
+            ? "Next step: Review"
+            : "Select at least one month to continue."
+        }
         nextTo="/configure/review"
         previousTo="/configure/prosumers"
-        disabled={isDisabled}
+        onNext={next}
       />
     </main>
   );

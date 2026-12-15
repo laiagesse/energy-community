@@ -177,8 +177,6 @@ export default function SiteLayout() {
               )}
             </div>
 
-            <ThemeSwitcher />
-
             <button
               className={`menu-toggle ${menuOpen ? "open" : ""}`}
               type="button"
