@@ -10,6 +10,7 @@ from services.results_service import (
     get_experiment_community_kpis,
     get_experiment_prosumer_kpis,
     list_simulations,
+    delete_simulation
 )
 from fastapi.middleware.cors import CORSMiddleware
 from services.wizard_simulation_service import (
@@ -18,6 +19,8 @@ from services.wizard_simulation_service import (
     get_simulation_status,
     start_simulation,
     validate_upload_name,
+    cancel_simulation,
+    list_active_simulations,
 )
 
 app = FastAPI(
@@ -494,12 +497,40 @@ def read_wizard_simulation_status(simulation_id: str):
 
 
 @app.get("/simulations")
-def read_simulations():
+def get_simulations():
     try:
-        return list_simulations()
+        active = list_active_simulations()
+        active_ids = {item["id"] for item in active}
+
+        raw_completed = list_simulations()
+        completed_items = (
+            raw_completed.get("items", [])
+            if isinstance(raw_completed, dict)
+            else raw_completed
+        )
+
+        completed = [
+            {"status": "completed", **item}
+            for item in completed_items
+            if item.get("id") not in active_ids
+        ]
+
+        items = [*active, *completed]
+        return {
+            "simulations": [item["id"] for item in items],
+            "items": items,
+        }
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
+@app.delete("/simulations/{simulation_id}", status_code=204)
+def remove_simulation(simulation_id: str):
+    try:
+        delete_simulation(simulation_id)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 @app.get("/simulations/{simulation_id}/experiments")
 def read_simulation_experiments(simulation_id: str):
@@ -614,13 +645,6 @@ def read_default_prosumer_kpis(experiment_id: str):
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 """
-@app.get("/simulations")
-def get_simulations():
-    try:
-        return list_simulations()
-    except FileNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-
 
 @app.get("/simulations/{simulation_id}/experiments")
 def get_simulation_experiments_endpoint(simulation_id: str):

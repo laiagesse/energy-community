@@ -3,6 +3,7 @@ import math
 import pandas as pd
 from datetime import datetime
 import json
+import shutil
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RESULTS_ROOT = PROJECT_ROOT / "Results" / "Results_DOE"
@@ -301,6 +302,9 @@ def _simulation_metadata(root: Path) -> dict:
                 "id": root.name,
                 "name": str(data.get("name") or root.name).strip(),
                 "created_at": str(data.get("created_at") or fallback_dt),
+                "baseline_p2p": str(data.get("baseline_p2p") or "").strip() or None,
+                "prosumers_count": data.get("prosumers_count"),
+                "scenarios_count": data.get("scenarios_count"),
             }
         except Exception:
             pass
@@ -309,6 +313,9 @@ def _simulation_metadata(root: Path) -> dict:
         "id": root.name,
         "name": root.name,
         "created_at": fallback_dt,
+        "baseline_p2p": None,
+        "prosumers_count": None,
+        "scenarios_count": None,
     }
 
 def list_simulations() -> dict:
@@ -451,39 +458,48 @@ def get_experiments(simulation_id: str | None = None) -> dict:
                 "period_type": period_type,
             })
 
+    first_p2p_in_sheet = str(df.iloc[0]["P2P Method"]).strip() if not df.empty else "Market"
+    community_p2p = meta.get("baseline_p2p") or (
+        first_p2p_in_sheet if not present_additional_factors else "Market"
+    )
+
     def is_baseline(item):
         f = item["factors"]
-        return (
-            str(f["P2P Method"]).strip().lower() == "market"
-            and all(
+        matches_p2p = str(f["P2P Method"]).strip().lower() == community_p2p.strip().lower()
+        if not matches_p2p:
+            return False
+        if present_additional_factors:
+            return all(
                 pd.to_numeric(f[k], errors="coerce") == 0
-                for k in additional_factors
-                if k in f
+                for k in present_additional_factors
             )
-        )
+        return True
 
     experiments.sort(key=lambda item: not is_baseline(item))
 
     for index, experiment in enumerate(experiments, start=1):
         f = experiment["factors"]
         experiment["id"] = f"experiment_{index}"
+        experiment["is_baseline"] = is_baseline(experiment)
         if all(factor in f for factor in additional_factors):
             experiment["name"] = (
-                f"Experiment {index} — {f['P2P Method']} · Battery {f['Battery']} · "
+                f"{f['P2P Method']} · Battery {f['Battery']} · "
                 f"Tariff {f['Tariff']} · Consumption {f['Consumption']} · "
                 f"PV {f['PV Installed']} · WT {f['WT Installed']}"
             )
         else:
-            experiment["name"] = f"Experiment {index} — {f['P2P Method']}"
+            experiment["name"] = str(f["P2P Method"]).strip()
 
     return {
         "simulation_id": simulation_id,
         "simulation_name": meta["name"],
         "created_at": meta["created_at"],
+        "baseline_p2p": community_p2p,
         "experiments": [
             {
                 "id": item["id"],
                 "name": item["name"],
+                "is_baseline": item["is_baseline"],
                 "factors": item["factors"],
                 "run_orders": item["run_orders"],
                 "available_periods": item["available_periods"],
@@ -493,7 +509,6 @@ def get_experiments(simulation_id: str | None = None) -> dict:
         ],
         "period_type": period_column.lower(),
     }
-
 
 def _load_experiment(simulation_id: str, experiment_id: str) -> dict:
     experiments = get_experiments(simulation_id)["experiments"]
@@ -585,3 +600,13 @@ def get_experiment_prosumer_kpis(simulation_id: str, experiment_id: str) -> dict
             "prosumers": _annual_prosumer_kpis(periods, experiment["period_type"]),
         })
     return {"simulation_id": simulation_id, "experiment_id": experiment_id, "type": "prosumers", "period_type": experiment["period_type"], "periods": periods}
+
+def delete_simulation(simulation_id: str) -> None:
+    """Safely delete a simulation folder and any legacy staging folder."""
+    root = _simulation_root(simulation_id)
+    shutil.rmtree(root)
+
+    if simulation_id.endswith("_Experiment"):
+        legacy_dir = root.with_name(simulation_id[:-len("_Experiment")])
+        if legacy_dir.is_dir():
+            shutil.rmtree(legacy_dir)

@@ -1,11 +1,15 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
-async function request(endpoint) {
-  const response = await fetch(`${API_URL}${endpoint}`);
+async function request(endpoint, options = {}) {
+  const response = await fetch(`${API_URL}${endpoint}`, options);
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new Error(body?.detail || `Request failed (${response.status})`);
+  }
+
+  if (response.status === 204) {
+    return null;
   }
 
   return response.json();
@@ -47,12 +51,10 @@ export const api = {
   startSimulation({ simulationName, data, community, prosumers, alternatives }) {
     const prosumersConfiguration = prosumers.map((prosumer) => ({
       ...prosumer,
-
       consumption: {
         ...prosumer.consumption,
         file: null,
       },
-
       tariff: {
         ...prosumer.tariff,
         ...(prosumer.tariff?.type === "dynamic" && {
@@ -87,24 +89,14 @@ export const api = {
         prosumer.consumption?.source === "file" &&
         prosumer.consumption.file
       ) {
-        form.append(
-          `${prefix}_consumption_file`,
-          prosumer.consumption.file
-        );
+        form.append(`${prefix}_consumption_file`, prosumer.consumption.file);
       }
       if (prosumer.tariff?.type === "dynamic") {
         if (prosumer.tariff.purchaseFile) {
-          form.append(
-            `${prefix}_purchase_file`,
-            prosumer.tariff.purchaseFile
-          );
+          form.append(`${prefix}_purchase_file`, prosumer.tariff.purchaseFile);
         }
-
         if (prosumer.tariff.sellingFile) {
-          form.append(
-            `${prefix}_selling_file`,
-            prosumer.tariff.sellingFile
-          );
+          form.append(`${prefix}_selling_file`, prosumer.tariff.sellingFile);
         }
       }
     });
@@ -113,5 +105,17 @@ export const api = {
 
   getSimulationStatus(simulationId) {
     return request(`/simulations/${encodeURIComponent(simulationId)}/status`);
-  }
+  },
+
+  cancelSimulation(simulationId) {
+    return request(`/simulations/${encodeURIComponent(simulationId)}/cancel`, {
+      method: "POST",
+    });
+  },
+
+  deleteSimulation(simulationId) {
+    return request(`/simulations/${encodeURIComponent(simulationId)}`, {
+      method: "DELETE",
+    });
+  },
 };
