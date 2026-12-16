@@ -13,7 +13,7 @@ export const PROSUMER_COLUMNS = {
     ["gridDependency", "Grid Dependency"],
     ["netP2p", "Net P2P Balance"],
     ["p2pParticipation", "P2P Participation"],
-    ["sharedEnergy", "Shared energy (purchases − grid exports)"],
+    ["sharedEnergy", "Shared energy"],
     ["p2pDeficit", "P2P trading index in deficit"],
     ["p2pSurplus", "P2P trading index in surplus"]
   ],

@@ -1,3 +1,5 @@
+import { useMemo, useState } from "react";
+import { X } from "lucide-react";
 import { getKpiMeta } from "../utils/prosumerKpiMeta";
 
 const COVERAGE_KEYS = ["selfSufficiency", "gridDependency"];
@@ -6,16 +8,51 @@ const PAYBACK_KEYS = new Set(["payback", "paybackPv", "paybackWt", "paybackBatte
 const CARBON_PAYBACK_KEYS = new Set(["carbonPayback", "pvPayback", "wtPayback", "batteryPayback"]);
 
 const COVERAGE_SEGMENTS = [
-  { key: "own", label: "Self-Sufficiency", color: "#3e7b48" },
-  { key: "grid", label: "Grid Dependency", color: "#b65d4a" },
-  { key: "p2p", label: "P2P Exchange", color: "#3d5e80" }
+  { key: "own", label: "Self-Sufficiency", color: "var(--color-series-own)" },
+  { key: "p2p", label: "P2P Exchange", color: "var(--color-series-p2p)" },
+  { key: "grid", label: "Grid Dependency", color: "var(--color-series-grid)" },
 ];
 
-const numberOrNull = value => {
+const numberOrNull = (value) => {
   if (value === null || value === undefined || value === "") return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 };
+
+function getScaledValue(raw, key, period) {
+  if (raw === null) return null;
+  const meta = getKpiMeta(key);
+  const scaled = raw * meta.scale;
+  if (CARBON_PAYBACK_KEYS.has(key)) return scaled / 12;
+  if (PAYBACK_KEYS.has(key) && period !== "annual") return scaled / 12;
+  return scaled;
+}
+
+function getKpiUnit(key) {
+  if (PAYBACK_KEYS.has(key) || CARBON_PAYBACK_KEYS.has(key)) return "years";
+  return getKpiMeta(key).unit;
+}
+
+function formatNumber(value, maxDecimals = 2) {
+  return value.toLocaleString(undefined, { maximumFractionDigits: maxDecimals });
+}
+
+function formatValue(value, key, period) {
+  if (value === null) return "—";
+  const displayValue = getScaledValue(value, key, period);
+  if (displayValue === null) return "—";
+  const unit = getKpiUnit(key);
+  return `${formatNumber(displayValue, 2)} ${unit}`;
+}
+
+function getNiceAxisMax(maxValue) {
+  if (!Number.isFinite(maxValue) || maxValue <= 0) return 1;
+  const targetStep = maxValue / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+  const fraction = targetStep / magnitude;
+  const niceFraction = [1, 2, 2.5, 5, 10].find((step) => step >= fraction) ?? 10;
+  return niceFraction * magnitude * 4;
+}
 
 function getCoverage(row) {
   const own = numberOrNull(row.selfSufficiency);
@@ -28,236 +65,535 @@ function getCoverage(row) {
   const total = ownPercent + gridPercent + p2pPercent;
   if (!total) return null;
 
-  // Keep the displayed stack at exactly 100%, including small rounding errors.
+  const normOwn = (ownPercent / total) * 100;
+  const normP2p = (p2pPercent / total) * 100;
+  const normGrid = (gridPercent / total) * 100;
+
   return {
-    own: ownPercent / total * 100,
-    grid: gridPercent / total * 100,
-    p2p: p2pPercent / total * 100
+    own: normOwn,
+    p2p: normP2p,
+    grid: normGrid,
+    local: normOwn + normP2p,
   };
 }
 
-function getKpiUnit(key) {
-  return PAYBACK_KEYS.has(key)
-    ? "years"
-    : getKpiMeta(key).unit;
-}
-
-function formatValue(value, key, period) {
-  if (value === null) return "—";
-  const meta = getKpiMeta(key);
-  const scaled = value * meta.scale;
-  const displayValue = CARBON_PAYBACK_KEYS.has(key)
-    ? scaled / 12
-    : PAYBACK_KEYS.has(key) && period !== "annual"
-      ? scaled / 12
-      : scaled;
-  const unit = PAYBACK_KEYS.has(key) || CARBON_PAYBACK_KEYS.has(key)
-    ? "years"
-    : getKpiUnit(key);
-  return `${displayValue.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unit}`;
-}
-
-function CoverageChart({ rows }) {
+function ProsumerLabel({ name, onProsumerClick }) {
+  if (!onProsumerClick) {
+    return <strong className="kpi-chart-prosumer">{name}</strong>;
+  }
   return (
-    <div className="kpi-chart-rows kpi-coverage-rows">
-      <div className="kpi-coverage-axis"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
-      {rows.map(row => {
-        const coverage = getCoverage(row);
-        return (
-          <div className="kpi-chart-row kpi-coverage-row" key={row.prosumer}>
-            <strong className="kpi-chart-prosumer">{row.prosumer}</strong>
-            {coverage ? (
-              <div className="kpi-coverage-track" role="img" aria-label={`${row.prosumer}: Self-Sufficiency ${coverage.own.toFixed(1)}%, Grid Dependency ${coverage.grid.toFixed(1)}%, P2P Exchange ${coverage.p2p.toFixed(1)}%`}>
-                {COVERAGE_SEGMENTS.map(segment => (
-                  <span
-                    key={segment.key}
-                    className="kpi-coverage-segment"
-                    style={{ width: `${coverage[segment.key]}%`, backgroundColor: segment.color }}
-                    title={`${segment.label}: ${coverage[segment.key].toFixed(1)}%`}
-                  />
-                ))}
-              </div>
-            ) : <span className="kpi-chart-value">No data</span>}
-          </div>
-        );
-      })}
-    </div>
+    <button
+      type="button"
+      className="kpi-chart-prosumer kpi-chart-prosumer-btn"
+      onClick={() => onProsumerClick(name)}
+      title={`Open ${name} details`}
+    >
+      {name}
+    </button>
   );
 }
 
-function DivergingChart({ rows, column, period, color }) {
-  const values = rows.map(row => numberOrNull(row[column.key])).filter(value => value !== null);
-  const maxAbs = Math.max(0, ...values.map(value => Math.abs(value))) || 1;
-  const targetStep = maxAbs / 2;
-  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
-  const fraction = targetStep / magnitude;
-  const niceFraction = [1, 2, 2.5, 5, 10].find(step => step >= fraction) ?? 10;
-  const axisStep = niceFraction * magnitude;
-  const axisMax = axisStep * 2;
-  const axisTicks = Array.from({ length: 9 }, (_, index) => (index - 4) * axisMax / 4);
+function CoverageChart({ rows, onProsumerClick }) {
+  const [hoveredProsumer, setHoveredProsumer] = useState(null);
+
+  const enrichedRows = useMemo(
+    () =>
+      rows.map((row) => ({
+        prosumer: row.prosumer,
+        coverage: getCoverage(row),
+      })),
+    [rows]
+  );
+
+  const averages = useMemo(() => {
+    const valid = enrichedRows.map((item) => item.coverage).filter(Boolean);
+    if (!valid.length) return null;
+    const count = valid.length;
+    return {
+      own: valid.reduce((sum, item) => sum + item.own, 0) / count,
+      p2p: valid.reduce((sum, item) => sum + item.p2p, 0) / count,
+      grid: valid.reduce((sum, item) => sum + item.grid, 0) / count,
+      local: valid.reduce((sum, item) => sum + item.local, 0) / count,
+    };
+  }, [enrichedRows]);
+
+  const ticks = [0, 25, 50, 75, 100];
 
   return (
-    <div className="kpi-diverging-chart" role="group" aria-label={`${column.label} in kilowatt-hours by prosumer`}>
-      <div className="kpi-chart-row kpi-diverging-axis-row" aria-hidden="true">
-        <span />
-        <div className="kpi-diverging-axis-plot">
-          <div className="kpi-diverging-axis-scale">
-            {axisTicks.map((tick, index) => (
+    <>
+      <div className="kpi-chart-legend-bar">
+        <div className="kpi-chart-legend kpi-coverage-legend">
+          {COVERAGE_SEGMENTS.map((segment) => (
+            <span key={segment.key}>
+              <i className="kpi-chart-color" style={{ backgroundColor: segment.color }} />
+              {segment.label}
+            </span>
+          ))}
+        </div>
+        {averages && (
+          <span className="kpi-chart-summary-pill">
+            Avg. local coverage: <strong>{averages.local.toFixed(1)}%</strong> ({averages.own.toFixed(1)}% own + {averages.p2p.toFixed(1)}% P2P)
+          </span>
+        )}
+      </div>
+
+      <div className="kpi-chart-rows kpi-coverage-rows">
+        <div className="kpi-chart-row kpi-chart-axis-row" aria-hidden="true">
+          <span />
+          <div className="kpi-chart-axis-track">
+            {ticks.map((tick, index) => (
               <span
-                className={index === 0 ? "is-start" : index === axisTicks.length - 1 ? "is-end" : ""}
-                key={`${tick}-${index}`}
-                style={{ left: `${(tick + axisMax) / (axisMax * 2) * 100}%` }}
+                key={tick}
+                className={index === ticks.length - 1 ? "is-end" : ""}
+                style={{ left: `${tick}%` }}
               >
-                {tick > 0 ? "+" : ""}{tick.toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                {tick}%
               </span>
             ))}
           </div>
-          <span className="kpi-diverging-axis-unit">kWh</span>
+        </div>
+
+        <div className="kpi-chart-rows-body">
+          <div
+            className="kpi-chart-row kpi-chart-grid-overlay kpi-coverage-grid-overlay"
+            aria-hidden="true"
+          >
+            <span />
+            <div className="kpi-chart-gridlines">
+              {ticks.map((tick) => (
+                <span key={tick} style={{ left: `${tick}%` }} />
+              ))}
+              {averages && (
+                <span
+                  className="kpi-chart-avg-line"
+                  style={{ left: `${averages.local}%` }}
+                />
+              )}
+            </div>
+          </div>
+
+          {enrichedRows.map(({ prosumer, coverage }) => {
+            const isHovered = hoveredProsumer === prosumer;
+            return (
+              <div
+                className={`kpi-chart-row kpi-coverage-row${isHovered ? " is-hovered" : ""}`}
+                key={prosumer}
+                onMouseEnter={() => setHoveredProsumer(prosumer)}
+                onMouseLeave={() => setHoveredProsumer(null)}
+              >
+                <ProsumerLabel name={prosumer} onProsumerClick={onProsumerClick} />
+
+                {coverage ? (
+                  <div className="kpi-coverage-track-wrap">
+                    <div
+                      className="kpi-coverage-track"
+                      role="img"
+                      aria-label={`${prosumer}: Self-Sufficiency ${coverage.own.toFixed(1)}%, P2P Exchange ${coverage.p2p.toFixed(1)}%, Grid Dependency ${coverage.grid.toFixed(1)}%`}
+                    >
+                      {COVERAGE_SEGMENTS.map((segment) => (
+                        <span
+                          key={segment.key}
+                          className="kpi-coverage-segment"
+                          style={{
+                            width: `${coverage[segment.key]}%`,
+                            backgroundColor: segment.color,
+                          }}
+                        />
+                      ))}
+                    </div>
+
+                    {isHovered && (
+                      <div className="kpi-coverage-tooltip" role="tooltip">
+                        <div className="kpi-coverage-tooltip-title">
+                          <strong>{prosumer}</strong>
+                          <span>{coverage.local.toFixed(1)}% local</span>
+                        </div>
+                        {COVERAGE_SEGMENTS.map((segment) => (
+                          <div className="kpi-coverage-tooltip-row" key={segment.key}>
+                            <i style={{ backgroundColor: segment.color }} />
+                            <span>{segment.label}</span>
+                            <b>{coverage[segment.key].toFixed(1)}%</b>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <span className="kpi-chart-no-data">No data</span>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
-      <div className="kpi-chart-rows kpi-diverging-rows">
-        <div className="kpi-diverging-grid" aria-hidden="true">
-          <div className="kpi-diverging-grid-plot">
-            {axisTicks.map((tick, index) => (
-              <span
-                className={tick === 0 ? "is-zero" : ""}
-                key={`${tick}-${index}`}
-                style={{ left: `${(tick + axisMax) / (axisMax * 2) * 100}%` }}
-              />
-            ))}
+    </>
+  );
+}
+
+function DivergingChart({ rows, column, period, color, onProsumerClick }) {
+  const unit = getKpiUnit(column.key);
+
+  const items = useMemo(
+    () =>
+      rows.map((row) => {
+        const raw = numberOrNull(row[column.key]);
+        return {
+          prosumer: row.prosumer,
+          raw,
+          scaled: getScaledValue(raw, column.key, period),
+        };
+      }),
+    [rows, column.key, period]
+  );
+
+  const values = items.map((item) => item.scaled).filter((v) => v !== null);
+  const maxAbs = Math.max(0, ...values.map((v) => Math.abs(v))) || 1;
+  const targetStep = maxAbs / 2;
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+  const fraction = targetStep / magnitude;
+  const niceFraction = [1, 2, 2.5, 5, 10].find((step) => step >= fraction) ?? 10;
+  const axisStep = niceFraction * magnitude;
+  const axisMax = axisStep * 2;
+  const axisTicks = [-axisMax, -axisStep, 0, axisStep, axisMax];
+
+  const meanValue = values.length
+    ? values.reduce((sum, v) => sum + v, 0) / values.length
+    : null;
+
+  return (
+    <>
+      <div className="kpi-chart-legend-bar">
+        <div className="kpi-chart-legend">
+          <span>
+            <i className="kpi-chart-color is-negative" />
+            Negative (−)
+          </span>
+          <span>
+            <i className="kpi-chart-color" style={{ backgroundColor: color }} />
+            Positive (+)
+          </span>
+        </div>
+        {meanValue !== null && (
+          <span className="kpi-chart-summary-pill">
+            Community avg:{" "}
+            <strong>
+              {meanValue > 0 ? "+" : ""}
+              {formatNumber(meanValue, 2)} {unit}
+            </strong>
+          </span>
+        )}
+      </div>
+
+      <div
+        className="kpi-diverging-chart"
+        role="group"
+        aria-label={`${column.label} in ${unit} by prosumer`}
+      >
+        <div className="kpi-chart-row kpi-diverging-axis-row" aria-hidden="true">
+          <span />
+          <div className="kpi-diverging-axis-plot">
+            <div className="kpi-diverging-axis-scale">
+              {axisTicks.map((tick, index) => (
+                <span
+                  className={
+                    index === 0 ? "is-start" : index === axisTicks.length - 1 ? "is-end" : ""
+                  }
+                  key={`${tick}-${index}`}
+                  style={{ left: `${((tick + axisMax) / (axisMax * 2)) * 100}%` }}
+                >
+                  {tick > 0 ? "+" : ""}
+                  {formatNumber(tick, 2)}
+                </span>
+              ))}
+            </div>
+            <span className="kpi-diverging-axis-unit">{unit}</span>
           </div>
         </div>
-        {rows.map(row => {
-          const raw = numberOrNull(row[column.key]);
-          const scaled = raw === null ? null : raw * getKpiMeta(column.key).scale;
-          const width = scaled === null ? 0 : Math.min(Math.abs(scaled) / axisMax * 50, 50);
-          return (
-            <div className="kpi-chart-row kpi-diverging-row" key={row.prosumer}>
-              <strong className="kpi-chart-prosumer">{row.prosumer}</strong>
-              <div className="kpi-diverging-plot">
-                <div className="kpi-diverging-track">
-                  <span className="kpi-diverging-bar negative" style={scaled !== null && scaled < 0 ? { width: `${width}%` } : undefined} />
-                  <span className="kpi-diverging-bar positive" style={scaled !== null && scaled > 0 ? { width: `${width}%`, backgroundColor: color } : undefined} />
+
+        <div className="kpi-chart-rows kpi-diverging-rows">
+          <div className="kpi-diverging-grid" aria-hidden="true">
+            <div className="kpi-diverging-grid-plot">
+              {axisTicks.map((tick, index) => (
+                <span
+                  className={tick === 0 ? "is-zero" : ""}
+                  key={`${tick}-${index}`}
+                  style={{ left: `${((tick + axisMax) / (axisMax * 2)) * 100}%` }}
+                />
+              ))}
+            </div>
+          </div>
+
+          {items.map(({ prosumer, raw, scaled }) => {
+            const width = scaled === null ? 0 : Math.min((Math.abs(scaled) / axisMax) * 50, 50);
+            return (
+              <div className="kpi-chart-row kpi-diverging-row" key={prosumer}>
+                <ProsumerLabel name={prosumer} onProsumerClick={onProsumerClick} />
+                <div className="kpi-diverging-plot">
+                  <div className="kpi-diverging-track">
+                    <span
+                      className="kpi-diverging-bar negative"
+                      style={scaled !== null && scaled < 0 ? { width: `${width}%` } : undefined}
+                    />
+                    <span
+                      className="kpi-diverging-bar positive"
+                      style={
+                        scaled !== null && scaled > 0
+                          ? { width: `${width}%`, backgroundColor: color }
+                          : undefined
+                      }
+                    />
+                  </div>
+                  <span className="kpi-chart-value">{formatValue(raw, column.key, period)}</span>
                 </div>
-                <span className="kpi-chart-value">{formatValue(raw, column.key, period)}</span>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
-function ProgressChart({ rows, column, period, color }) {
-  return (
-    <div className="kpi-chart-rows">
-      {rows.map(row => {
+function BarComparisonChart({ rows, column, period, color, isPercentage, onProsumerClick }) {
+  const unit = getKpiUnit(column.key);
+
+  const items = useMemo(
+    () =>
+      rows.map((row) => {
         const raw = numberOrNull(row[column.key]);
-        const scaled = raw === null ? null : raw * getKpiMeta(column.key).scale;
-        const width = scaled === null ? 0 : Math.max(0, Math.min(100, scaled));
-        return (
-          <div className="kpi-chart-row" key={row.prosumer}>
-            <strong className="kpi-chart-prosumer">{row.prosumer}</strong>
+        return {
+          prosumer: row.prosumer,
+          raw,
+          scaled: getScaledValue(raw, column.key, period),
+        };
+      }),
+    [rows, column.key, period]
+  );
+
+  const validValues = items.map((item) => item.scaled).filter((v) => v !== null);
+  const rawMax = Math.max(0, ...validValues.map((v) => Math.abs(v))) || 1;
+  const axisMax = isPercentage ? 100 : getNiceAxisMax(rawMax);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => ratio * axisMax);
+
+  const meanValue = validValues.length
+    ? validValues.reduce((sum, v) => sum + v, 0) / validValues.length
+    : null;
+  const meanPercent =
+    meanValue !== null ? Math.max(0, Math.min(100, (Math.abs(meanValue) / axisMax) * 100)) : null;
+
+  return (
+    <>
+      {meanValue !== null && (
+        <div className="kpi-chart-legend-bar">
+          <span className="kpi-chart-avg-legend">
+            <i aria-hidden="true" />
+            Community avg: <strong>{formatNumber(meanValue, 2)} {unit}</strong>
+          </span>
+        </div>
+      )}
+
+      <div className="kpi-chart-rows">
+        <div className="kpi-chart-row kpi-chart-axis-row" aria-hidden="true">
+          <span />
+          <div className="kpi-progress-line">
+            <div className="kpi-chart-axis-track">
+              {ticks.map((tick, index) => (
+                <span
+                  key={tick}
+                  className={index === ticks.length - 1 ? "is-end" : ""}
+                  style={{ left: `${(tick / axisMax) * 100}%` }}
+                >
+                  {formatNumber(tick, isPercentage ? 0 : 1)}
+                  {isPercentage ? "%" : ""}
+                </span>
+              ))}
+            </div>
+            <span className="kpi-chart-axis-col-label">{unit}</span>
+          </div>
+        </div>
+
+        <div className="kpi-chart-rows-body">
+          <div className="kpi-chart-row kpi-chart-grid-overlay" aria-hidden="true">
+            <span />
             <div className="kpi-progress-line">
-              <div className="kpi-progress-track">
-                <span className="kpi-progress-fill" style={{ width: `${width}%`, backgroundColor: color }} />
+              <div className="kpi-chart-gridlines">
+                {ticks.map((tick) => (
+                  <span key={tick} style={{ left: `${(tick / axisMax) * 100}%` }} />
+                ))}
+                {meanPercent !== null && (
+                  <span
+                    className="kpi-chart-avg-line"
+                    style={{ left: `${meanPercent}%` }}
+                  />
+                )}
               </div>
-              <span className="kpi-chart-value">{formatValue(raw, column.key, period)}</span>
+              <span />
             </div>
           </div>
-        );
-      })}
-    </div>
+
+          {items.map(({ prosumer, raw, scaled }) => {
+            const width =
+              scaled === null
+                ? 0
+                : Math.max(0, Math.min(100, (Math.abs(scaled) / axisMax) * 100));
+            return (
+              <div className="kpi-chart-row" key={prosumer}>
+                <ProsumerLabel name={prosumer} onProsumerClick={onProsumerClick} />
+                <div className="kpi-progress-line">
+                  <div className="kpi-progress-track">
+                    <span
+                      className="kpi-progress-fill"
+                      style={{ width: `${width}%`, backgroundColor: color }}
+                    />
+                  </div>
+                  <span className="kpi-chart-value">{formatValue(raw, column.key, period)}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </>
   );
 }
 
-function StandardChart({ rows, column, period, color }) {
-  const values = rows.map(row => numberOrNull(row[column.key]) * getKpiMeta(column.key).scale)
-    .filter(Number.isFinite);
-  const maxValue = Math.max(0, ...values.map(value => Math.abs(value))) || 1;
-  return (
-    <div className="kpi-chart-rows">
-      {rows.map(row => {
-        const raw = numberOrNull(row[column.key]);
-        const scaled = raw === null ? null : raw * getKpiMeta(column.key).scale;
-        const width = scaled === null ? 0 : Math.abs(scaled) / maxValue * 100;
-        return (
-          <div className="kpi-chart-row" key={row.prosumer}>
-            <strong className="kpi-chart-prosumer">{row.prosumer}</strong>
-            <div className="kpi-progress-line">
-              <div className="kpi-progress-track"><span className="kpi-progress-fill" style={{ width: `${width}%`, backgroundColor: color }} /></div>
-              <span className="kpi-chart-value">{formatValue(raw, column.key, period)}</span>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-export default function KpiChartExplorer({ columns, rows, selectedKpis = [], onKpiToggle, period, color }) {
+export default function KpiChartExplorer({
+  columns,
+  rows,
+  selectedKpis = [],
+  onKpiToggle,
+  onClearAll,
+  onProsumerClick,
+  period,
+  color,
+}) {
   if (!selectedKpis.length) return null;
 
   const chartItems = [];
   let coverageAdded = false;
-  selectedKpis.forEach(key => {
+  selectedKpis.forEach((key) => {
     if (COVERAGE_KEYS.includes(key)) {
       if (!coverageAdded) {
-        chartItems.push({ type: "coverage", key: "coverage" });
+        chartItems.push({
+          type: "coverage",
+          key: "coverage",
+          label: "Electricity consumption",
+          toggleKey: COVERAGE_KEYS[0],
+        });
         coverageAdded = true;
       }
       return;
     }
-    const column = columns.find(item => item.key === key);
-    if (column) chartItems.push({ type: "kpi", key, column });
+    const column = columns.find((item) => item.key === key);
+    if (column) {
+      chartItems.push({
+        type: "kpi",
+        key,
+        label: column.label,
+        toggleKey: key,
+        column,
+      });
+    }
   });
+
+  if (!chartItems.length) return null;
+
   return (
-    <section className="kpi-chart-explorer" aria-label="KPI comparison chart">
-      {chartItems.map(item => item.type === "coverage" ? (
-        <section className="kpi-indicator-chart kpi-coverage-chart" key="coverage">
-          <div className="kpi-indicator-chart-heading">
-            <strong>Electricity consumption</strong>
+    <section className="kpi-chart-explorer" aria-label="KPI comparison charts">
+      <div className="kpi-chart-explorer-header">
+        <div className="kpi-chart-explorer-pills">
+          <span className="kpi-chart-explorer-title">Visual comparison</span>
+          {chartItems.map((item) => (
             <button
+              key={item.key}
               type="button"
-              onClick={() => onKpiToggle(COVERAGE_KEYS[0])}
-              aria-label="Remove Electricity consumption chart"
-              title="Close chart"
-            >×</button>
-          </div>
+              className="kpi-chart-chip"
+              onClick={() => onKpiToggle(item.toggleKey)}
+              title={`Hide ${item.label} chart`}
+            >
+              <i style={{ backgroundColor: color }} aria-hidden="true" />
+              <span>{item.label}</span>
+              <X size={12} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
 
-          <div className="kpi-chart-legend kpi-coverage-legend">
-            {COVERAGE_SEGMENTS.map(segment => (
-              <span key={segment.key}>
-                <i
-                  className="kpi-chart-color"
-                  style={{ backgroundColor: segment.color }}
-                />
-                {segment.label}
-              </span>
-            ))}
-          </div>
+        {chartItems.length > 1 && onClearAll && (
+          <button
+            type="button"
+            className="kpi-chart-clear-all"
+            onClick={onClearAll}
+          >
+            Clear all charts
+          </button>
+        )}
+      </div>
 
-          <CoverageChart rows={rows} />
-        </section>
-      ) : (
-        <section className="kpi-indicator-chart" key={item.key}>
-          <div className="kpi-indicator-chart-heading">
-            <strong>{item.column.label}</strong>
-            <button
-              type="button"
-              onClick={() => onKpiToggle(item.key)}
-              aria-label={`Remove ${item.column.label}`}
-              title="Close chart"
-            >×</button>
-          </div>
-          {DIVERGING_KEYS.includes(item.key)
-            ? <DivergingChart rows={rows} column={item.column} period={period} color={color} />
-            : getKpiMeta(item.key).unit === "%"
-              ? <ProgressChart rows={rows} column={item.column} period={period} color={color} />
-              : <StandardChart rows={rows} column={item.column} period={period} color={color} />}
-        </section>
-      ))}
+      {chartItems.map((item) =>
+        item.type === "coverage" ? (
+          <section className="kpi-indicator-chart kpi-coverage-chart" key="coverage">
+            <div className="kpi-indicator-chart-heading">
+              <div className="kpi-indicator-chart-title-wrap">
+                <strong>Electricity consumption</strong>
+                <span>Demand coverage share across prosumers</span>
+              </div>
+
+              <div className="kpi-indicator-chart-controls">
+                <button
+                  type="button"
+                  className="kpi-chart-close-btn"
+                  onClick={() => onKpiToggle(COVERAGE_KEYS[0])}
+                  aria-label="Remove Electricity consumption chart"
+                  title="Close chart"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            <CoverageChart rows={rows} onProsumerClick={onProsumerClick} />
+          </section>
+        ) : (
+          <section className="kpi-indicator-chart" key={item.key}>
+            <div className="kpi-indicator-chart-heading">
+              <div className="kpi-indicator-chart-title-wrap">
+                <strong>{item.column.label}</strong>
+              </div>
+
+              <div className="kpi-indicator-chart-controls">
+                <button
+                  type="button"
+                  className="kpi-chart-close-btn"
+                  onClick={() => onKpiToggle(item.key)}
+                  aria-label={`Remove ${item.column.label}`}
+                  title="Close chart"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            {DIVERGING_KEYS.includes(item.key) ? (
+              <DivergingChart
+                rows={rows}
+                column={item.column}
+                period={period}
+                color={color}
+                onProsumerClick={onProsumerClick}
+              />
+            ) : (
+              <BarComparisonChart
+                rows={rows}
+                column={item.column}
+                period={period}
+                color={color}
+                isPercentage={getKpiMeta(item.key).unit === "%"}
+                onProsumerClick={onProsumerClick}
+              />
+            )}
+          </section>
+        )
+      )}
     </section>
   );
 }

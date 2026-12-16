@@ -141,7 +141,7 @@ export default function ReviewPage() {
           selectedP2P: orderedSelectedP2P,
         },
       });
-      navigate(`/simulation/${encodeURIComponent(simulationId)}`);
+      navigate(`/results?simulation=${encodeURIComponent(simulationId)}`);
       return false;
     } catch (error) {
       setSubmitError(error.message);

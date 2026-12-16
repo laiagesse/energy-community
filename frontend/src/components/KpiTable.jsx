@@ -1,5 +1,51 @@
 import { formatKpiValue } from "../utils/formatKpi";
 
+export function SortableTh({ label, sortKey, sort, onSortChange, extraControl }) {
+  const isAscending = sort?.key === sortKey && sort?.direction === "asc";
+  const isDescending = sort?.key === sortKey && sort?.direction === "desc";
+
+  return (
+    <th
+      aria-sort={
+        sort?.key === sortKey
+          ? isAscending
+            ? "ascending"
+            : "descending"
+          : "none"
+      }
+    >
+      <div className="table-sort-heading kpi-table-heading">
+        <span>{label}</span>
+
+        <span className="table-sort-triangles" aria-label={`Sort ${label}`}>
+          <button
+            type="button"
+            className={`table-sort-triangle${isAscending ? " is-active" : ""}`}
+            aria-label="Sort from lowest to highest"
+            title="Sort from lowest to highest"
+            aria-pressed={isAscending}
+            onClick={() => onSortChange?.({ key: sortKey, direction: "asc" })}
+          >
+            ▲
+          </button>
+          <button
+            type="button"
+            className={`table-sort-triangle${isDescending ? " is-active" : ""}`}
+            aria-label="Sort from highest to lowest"
+            title="Sort from highest to lowest"
+            aria-pressed={isDescending}
+            onClick={() => onSortChange?.({ key: sortKey, direction: "desc" })}
+          >
+            ▼
+          </button>
+        </span>
+
+        {extraControl}
+      </div>
+    </th>
+  );
+}
+
 export default function KpiTable({
   columns,
   rows,
@@ -9,12 +55,8 @@ export default function KpiTable({
   selectedKpis = [],
   onKpiToggle,
   onProsumerClick,
-  period
+  period,
 }) {
-  const setColumnSort = (key, direction) => {
-    onSortChange?.({ key, direction });
-  };
-
   return (
     <div className="kpi-table-scroll">
       <table className="kpi-table" aria-label={label}>
@@ -22,44 +64,17 @@ export default function KpiTable({
           <tr>
             {columns.map((column) => {
               const isProsumerColumn = column.key === "prosumer";
-              const isAscending = sort.key === column.key && sort.direction === "asc";
-              const isDescending = sort.key === column.key && sort.direction === "desc";
               const isChartSelected = selectedKpis.includes(column.key);
 
               return (
-                <th
+                <SortableTh
                   key={column.key}
-                  aria-sort={sort.key === column.key
-                    ? (isAscending ? "ascending" : "descending")
-                    : "none"}
-                >
-                  <div className="table-sort-heading kpi-table-heading">
-                    <span>{column.label}</span>
-
-                    <span className="table-sort-triangles" aria-label={`Sort ${column.label}`}>
-                      <button
-                        type="button"
-                        className={`table-sort-triangle${isAscending ? " is-active" : ""}`}
-                        aria-label="Sort from lowest to highest"
-                        title="Sort from lowest to highest"
-                        aria-pressed={isAscending}
-                        onClick={() => setColumnSort(column.key, "asc")}
-                      >
-                        ▲
-                      </button>
-                      <button
-                        type="button"
-                        className={`table-sort-triangle${isDescending ? " is-active" : ""}`}
-                        aria-label="Sort from highest to lowest"
-                        title="Sort from highest to lowest"
-                        aria-pressed={isDescending}
-                        onClick={() => setColumnSort(column.key, "desc")}
-                      >
-                        ▼
-                      </button>
-                    </span>
-
-                    {!isProsumerColumn && (
+                  label={column.label}
+                  sortKey={column.key}
+                  sort={sort}
+                  onSortChange={onSortChange}
+                  extraControl={
+                    !isProsumerColumn && (
                       <button
                         type="button"
                         className={`kpi-chart-toggle${isChartSelected ? " is-selected" : ""}`}
@@ -72,9 +87,9 @@ export default function KpiTable({
                           <path d="M2.5 15.5h13M4 13V8.5M8 13V3.5M12 13V6M16 13V1.8" />
                         </svg>
                       </button>
-                    )}
-                  </div>
-                </th>
+                    )
+                  }
+                />
               );
             })}
           </tr>
@@ -84,20 +99,22 @@ export default function KpiTable({
             <tr key={row.prosumer}>
               {columns.map((column, index) => (
                 <td key={column.key} className={index === 0 ? "prosumer-name-cell" : ""}>
-                  {index === 0
-                    ? onProsumerClick
-                      ? (
-                        <button
-                          type="button"
-                          className="prosumer-name-button"
-                          onClick={() => onProsumerClick(row.prosumer)}
-                          title={`Open ${row.prosumer} details`}
-                        >
-                          {row[column.key]}
-                        </button>
-                      )
-                      : row[column.key]
-                    : formatKpiValue(row[column.key], column.key, period)}
+                  {index === 0 ? (
+                    onProsumerClick ? (
+                      <button
+                        type="button"
+                        className="prosumer-name-button"
+                        onClick={() => onProsumerClick(row.prosumer)}
+                        title={`Open ${row.prosumer} details`}
+                      >
+                        {row[column.key]}
+                      </button>
+                    ) : (
+                      row[column.key]
+                    )
+                  ) : (
+                    formatKpiValue(row[column.key], column.key, period)
+                  )}
                 </td>
               ))}
             </tr>

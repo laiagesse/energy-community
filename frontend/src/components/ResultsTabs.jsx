@@ -9,7 +9,7 @@ export default function ResultsTabs() {
       <NavLink to={`/results/community${query}`}>Community</NavLink>
       <NavLink to={`/results/prosumers${query}`}>Prosumers</NavLink>
       <NavLink to={`/results/prosumer-detail${query}`}>Prosumer details</NavLink>
-      <NavLink to={`/results/compare${query}`}>Compare alternatives</NavLink>
+      <NavLink to={`/results/compare${query}`}>Compare scenarios</NavLink>
     </nav>
   );
 }

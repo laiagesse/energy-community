@@ -1,18 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
+  AlertTriangle,
   ArrowLeftRight,
   ArrowRight,
   BarChart3,
   Calendar,
   Check,
+  ChevronDown,
+  Clock,
   GitCompareArrows,
   Layers,
   LayoutGrid,
+  Loader2,
   Plus,
   Search,
+  Square,
+  Trash2,
   Users,
   X,
+  XCircle,
 } from "lucide-react";
 import { api } from "../api/api";
 
@@ -46,7 +53,7 @@ const METRICS = {
   totalInvested: { label: "Total invested", format: euro, defaultDir: "asc" },
   totalFinalBill: { label: "Final electricity bill", format: euro, defaultDir: "asc" },
   prosumers: { label: "Prosumers", format: v => String(Math.round(v)), defaultDir: "desc" },
-  experiments: { label: "Experiments", format: v => String(Math.round(v)), defaultDir: "desc" },
+  scenarios: { label: "Scenarios", format: v => String(Math.round(v)), defaultDir: "desc" },
   date: {
     label: "Execution date",
     format: v =>
@@ -165,9 +172,24 @@ function extractProsumersCount(source) {
   return null;
 }
 
+function isRunningStatus(status) {
+  return status === "pending" || status === "running" || status === "cancelling";
+}
+
 function normalizeSimulation(entry) {
   if (typeof entry === "string") {
-    return { id: entry, name: entry, date: parseFallbackDate(entry), prosumersCount: null };
+    return {
+      id: entry,
+      name: entry,
+      date: parseFallbackDate(entry),
+      prosumersCount: null,
+      scenariosCount: null,
+      status: "completed",
+      progressPercentage: null,
+      currentScenario: null,
+      totalScenarios: null,
+      error: null,
+    };
   }
   const id = String(entry?.id ?? entry?.simulation_id ?? "");
   const rawName =
@@ -181,9 +203,29 @@ function normalizeSimulation(entry) {
     ? new Date(entry.created_at)
     : entry?.createdAt
       ? new Date(entry.createdAt)
-      : parseFallbackDate(id);
+      : entry?.start_time
+        ? new Date(entry.start_time)
+        : parseFallbackDate(id);
   const date = rawDate && !Number.isNaN(rawDate.getTime()) ? rawDate : null;
-  return { id, name, date, prosumersCount: extractProsumersCount(entry) };
+  const status = String(entry?.status || "completed").toLowerCase();
+
+  return {
+    id,
+    name,
+    date,
+    prosumersCount: extractProsumersCount(entry),
+    scenariosCount: toPositiveCount(
+      entry?.scenarios_count ?? entry?.experiments_count ?? entry?.total_experiments
+    ),
+    status,
+    progressPercentage:
+      entry?.progress_percentage != null && Number.isFinite(Number(entry.progress_percentage))
+        ? Number(entry.progress_percentage)
+        : null,
+    currentScenario: toPositiveCount(entry?.current_experiment),
+    totalScenarios: toPositiveCount(entry?.total_experiments),
+    error: entry?.error || null,
+  };
 }
 
 const pickPeriod = data =>
@@ -215,8 +257,9 @@ function headlineFrom(kpis) {
 function metricValue(item, key) {
   if (key === "date") return item.date ? item.date.getTime() : null;
   if (key === "prosumers") return item.summary?.prosumersCount ?? item.prosumersCount ?? null;
-  if (key === "experiments") {
-    return item.summary?.status === "ready" ? item.summary.experiments.length : null;
+  if (key === "scenarios") {
+    if (item.summary?.status === "ready") return item.summary.scenarios.length;
+    return item.scenariosCount ?? null;
   }
   return item.summary?.headline?.[key] ?? null;
 }
@@ -260,22 +303,186 @@ function buildNiceAxis(values, targetTicks = 5) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Custom Select                                                       */
+/* ------------------------------------------------------------------ */
+function CustomSelect({
+  id,
+  label,
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  className = "",
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = event => {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    const handleEscape = event => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
+  const selectedOption = options.find(opt => opt.value === value) ?? options[0];
+
+  return (
+    <div className={`sim-custom-select ${className}`} ref={containerRef}>
+      <button
+        id={id}
+        type="button"
+        className={`sim-custom-select-button${open ? " open" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel || label || selectedOption?.label}
+        onClick={() => setOpen(prev => !prev)}
+      >
+        <span className="sim-custom-select-content">
+          {label && <span className="sim-custom-select-kicker">{label}</span>}
+          <span className="sim-custom-select-value">{selectedOption?.label}</span>
+        </span>
+        <ChevronDown
+          size={14}
+          strokeWidth={2.2}
+          className="sim-custom-select-chevron"
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <ul className="sim-custom-select-menu" role="listbox" aria-label={ariaLabel || label}>
+          {options.map(option => {
+            const isSelected = option.value === value;
+            return (
+              <li key={option.value} role="option" aria-selected={isSelected}>
+                <button
+                  type="button"
+                  className={`sim-custom-select-option${isSelected ? " selected" : ""}`}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                >
+                  <span>{option.label}</span>
+                  {isSelected && (
+                    <Check size={14} strokeWidth={2.5} className="sim-custom-select-check" />
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Confirmation Modal                                                  */
+/* ------------------------------------------------------------------ */
+function ConfirmDialog({
+  open,
+  title,
+  description,
+  confirmLabel,
+  cancelLabel = "Cancel",
+  busy = false,
+  onConfirm,
+  onCancel,
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = event => {
+      if (event.key === "Escape" && !busy) onCancel();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, busy, onCancel]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="sim-modal-backdrop"
+      role="presentation"
+      onClick={() => {
+        if (!busy) onCancel();
+      }}
+    >
+      <div
+        className="sim-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sim-modal-title"
+        aria-describedby="sim-modal-desc"
+        onClick={event => event.stopPropagation()}
+      >
+        <div className="sim-modal-header">
+          <div className="sim-modal-icon" aria-hidden="true">
+            <AlertTriangle size={20} />
+          </div>
+          <div>
+            <h2 id="sim-modal-title">{title}</h2>
+            <p id="sim-modal-desc">{description}</p>
+          </div>
+        </div>
+
+        <div className="sim-modal-actions">
+          <button
+            type="button"
+            className="button-secondary"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            className="button-danger"
+            onClick={onConfirm}
+            disabled={busy}
+          >
+            {busy ? "Processing..." : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Subcomponents                                                       */
 /* ------------------------------------------------------------------ */
 function SimulationCard({ item, selected, isCompared, onSelect, onToggleCompare, onOpen }) {
   const { summary } = item;
   const headline = summary?.headline;
-  const loading = !summary || summary.status === "loading";
+  const inProgress = isRunningStatus(item.status);
+  const isCompleted = item.status === "completed";
+  const loading = isCompleted && (!summary || summary.status === "loading");
   const prosumersCount = summary?.prosumersCount ?? item.prosumersCount;
+  const scenariosCount =
+    summary?.status === "ready" ? summary.scenarios.length : item.scenariosCount;
 
   return (
     <article
       role="radio"
       tabIndex={0}
       aria-checked={selected}
-      className={`sim-card${selected ? " is-selected" : ""}`}
+      className={`sim-card${selected ? " is-selected" : ""}${inProgress ? " is-in-progress" : ""}`}
       onClick={() => onSelect(item.id)}
-      onDoubleClick={() => onOpen(item.id)}
+      onDoubleClick={() => {
+        if (isCompleted) onOpen(item.id);
+      }}
       onKeyDown={event => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -287,21 +494,36 @@ function SimulationCard({ item, selected, isCompared, onSelect, onToggleCompare,
         <div className="sim-card-header-row">
           <strong className="sim-card-title">{item.name}</strong>
 
-          <label
-            className={`sim-compare-check${isCompared ? " is-checked" : ""}`}
-            onClick={event => event.stopPropagation()}
-          >
-            <input
-              type="checkbox"
-              className="sr-only"
-              checked={isCompared}
-              onChange={() => onToggleCompare(item.id)}
-            />
-            <span className="sim-compare-box" aria-hidden="true">
-              {isCompared && <Check size={11} strokeWidth={3} />}
+          {inProgress ? (
+            <span className="sim-status-badge is-running">
+              <Loader2 size={12} className="sim-spin" aria-hidden="true" />
+              <span>
+                {item.status === "cancelling"
+                  ? "Stopping..."
+                  : item.status === "pending"
+                    ? "Queued"
+                    : item.progressPercentage != null
+                      ? `Running · ${Math.round(item.progressPercentage)}%`
+                      : "Running"}
+              </span>
             </span>
-            <span>{isCompared ? "Comparing" : "Compare"}</span>
-          </label>
+          ) : isCompleted ? (
+            <label
+              className={`sim-compare-check${isCompared ? " is-checked" : ""}`}
+              onClick={event => event.stopPropagation()}
+            >
+              <input
+                type="checkbox"
+                className="sr-only"
+                checked={isCompared}
+                onChange={() => onToggleCompare(item.id)}
+              />
+              <span className="sim-compare-box" aria-hidden="true">
+                {isCompared && <Check size={11} strokeWidth={3} />}
+              </span>
+              <span>{isCompared ? "Comparing" : "Compare"}</span>
+            </label>
+          ) : null}
         </div>
 
         <div className="sim-card-meta">
@@ -318,7 +540,26 @@ function SimulationCard({ item, selected, isCompared, onSelect, onToggleCompare,
         </div>
       </div>
 
-      {loading ? (
+      {inProgress ? (
+        <div className="sim-card-progress-footer">
+          <div className="sim-progress-bar">
+            <span
+              style={{
+                width: `${Math.min(100, Math.max(8, item.progressPercentage ?? 12))}%`,
+              }}
+            />
+          </div>
+          <span>
+            {item.currentScenario && item.totalScenarios
+              ? `Scenario ${item.currentScenario} of ${item.totalScenarios} · Click to inspect live status`
+              : "Simulation in progress · Click to inspect live status"}
+          </span>
+        </div>
+      ) : !isCompleted ? (
+        <div className="sim-card-footer-empty">
+          {item.status === "cancelled" ? "Simulation cancelled" : "Simulation failed"}
+        </div>
+      ) : loading ? (
         <div className="sim-card-kpis is-loading" aria-hidden="true">
           <div className="sim-kpi">
             <span className="sim-skeleton-line short" />
@@ -362,14 +603,32 @@ function SimulationsChart({
 }) {
   const wrapperRef = useRef(null);
   const [hover, setHover] = useState(null);
+  const [chartWidth, setChartWidth] = useState(760);
 
-  const W = 760;
-  const H = 420;
-  const margin = { left: 78, right: 28, top: 24, bottom: 58 };
-  const plotW = W - margin.left - margin.right;
+  useEffect(() => {
+    const node = wrapperRef.current;
+    if (!node) return;
+
+    const updateSize = () => {
+      const nextWidth = Math.max(320, Math.round(node.clientWidth || 760));
+      setChartWidth(nextWidth);
+    };
+
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const W = chartWidth;
+  const H = 360;
+  const margin = { left: 78, right: 28, top: 22, bottom: 54 };
+  const plotW = Math.max(120, W - margin.left - margin.right);
   const plotH = H - margin.top - margin.bottom;
 
-  const points = items
+  const completedItems = items.filter(item => item.status === "completed");
+
+  const points = completedItems
     .map(item => ({
       item,
       x: metricValue(item, xKey),
@@ -377,7 +636,7 @@ function SimulationsChart({
     }))
     .filter(point => point.x !== null && point.y !== null);
 
-  const missing = items.length - points.length;
+  const missing = completedItems.length - points.length;
 
   const xAxis = xKey === "date"
     ? (() => {
@@ -432,25 +691,23 @@ function SimulationsChart({
     });
   };
 
-  const options = Object.entries(METRICS);
+  const axisOptions = useMemo(
+    () => Object.entries(METRICS).map(([value, metric]) => ({ value, label: metric.label })),
+    []
+  );
   const activePoint = hover?.point ?? points.find(p => p.item.id === selectedId) ?? null;
 
   return (
     <div className="wizard-card sim-chart-card">
       <div className="sim-chart-top">
         <div className="sim-chart-controls">
-          <label className="wizard-field">
-            <span>Horizontal axis (X)</span>
-            <select
-              className="sim-select"
-              value={xKey}
-              onChange={event => onAxisChange("x", event.target.value)}
-            >
-              {options.map(([key, metric]) => (
-                <option key={key} value={key}>{metric.label}</option>
-              ))}
-            </select>
-          </label>
+          <CustomSelect
+            id="sim-chart-x-axis"
+            label="Horizontal axis (X)"
+            options={axisOptions}
+            value={xKey}
+            onChange={val => onAxisChange("x", val)}
+          />
 
           <button
             type="button"
@@ -462,18 +719,13 @@ function SimulationsChart({
             <ArrowLeftRight size={15} />
           </button>
 
-          <label className="wizard-field">
-            <span>Vertical axis (Y)</span>
-            <select
-              className="sim-select"
-              value={yKey}
-              onChange={event => onAxisChange("y", event.target.value)}
-            >
-              {options.map(([key, metric]) => (
-                <option key={key} value={key}>{metric.label}</option>
-              ))}
-            </select>
-          </label>
+          <CustomSelect
+            id="sim-chart-y-axis"
+            label="Vertical axis (Y)"
+            options={axisOptions}
+            value={yKey}
+            onChange={val => onAxisChange("y", val)}
+          />
         </div>
 
         <div className="sim-chart-legend" aria-hidden="true">
@@ -494,10 +746,11 @@ function SimulationsChart({
 
       <div className="sim-chart" ref={wrapperRef} onMouseLeave={() => setHover(null)}>
         {points.length === 0 ? (
-          <p className="table-note">No simulation has data for these two metrics yet.</p>
+          <p className="table-note">No completed simulation has data for these two metrics yet.</p>
         ) : (
           <svg
             viewBox={`0 0 ${W} ${H}`}
+            style={{ width: "100%", height: `${H}px` }}
             role="img"
             aria-label={`${METRICS[yKey].label} against ${METRICS[xKey].label} for each simulation`}
           >
@@ -658,7 +911,7 @@ function SimulationsChart({
       </div>
 
       <p className="table-note">
-        Each point represents a simulation (baseline experiment, annual period).
+        Each point represents a completed simulation (baseline scenario, annual period).
         {missing > 0 &&
           ` ${missing} simulation${missing === 1 ? "" : "s"} without data for these metrics ${missing === 1 ? "is" : "are"} hidden.`}
         {" "}Click a point to inspect its summary on the right.
@@ -680,77 +933,196 @@ export default function SimulationsResultsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [summaries, setSummaries] = useState({});
+  const [liveStatus, setLiveStatus] = useState(null);
 
   const [query, setQuery] = useState("");
   const [view, setView] = useState("cards");
   const [sort, setSort] = useState({ key: "date", dir: "desc" });
   const [axes, setAxes] = useState({ x: "totalSaved", y: "selfSufficiency" });
 
-  // 1. Fetch list of simulations ({ id, name, created_at })
+  const [confirmState, setConfirmState] = useState({
+    open: false,
+    type: null, // "delete" | "cancel"
+    simulation: null,
+    busy: false,
+  });
+
+  const isMountedRef = useRef(true);
+  const requestedSummariesRef = useRef(new Set());
+
   useEffect(() => {
-    let active = true;
-    const fetchSimulations = async () => {
-      try {
-        const data = await api.getSimulations();
-        if (!active) return;
-        const list = Array.isArray(data)
-          ? data
-          : Array.isArray(data?.items)
-            ? data.items
-            : (data?.simulations ?? []);
-        const normalized = list.map(normalizeSimulation).filter(s => s.id);
-        setRawSimulations(normalized);
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const clearSelection = useCallback(() => {
+    setSelectedSimulation("");
+    setLiveStatus(null);
+    setSearchParams(
+      params => {
+        const nextParams = new URLSearchParams(params);
+        nextParams.delete("simulation");
+        return nextParams;
+      },
+      { replace: true }
+    );
+  }, [setSearchParams]);
+
+  // 1. Fetch list of simulations (completed + active)
+  const fetchSimulationsList = useCallback(async (isInitial = false) => {
+    try {
+      const data = await api.getSimulations();
+      if (!isMountedRef.current) return;
+
+      const list = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.items)
+          ? data.items
+          : (data?.simulations ?? []);
+      const normalized = list.map(normalizeSimulation).filter(s => s.id);
+
+      setRawSimulations(prev => {
+        const prevById = new Map(prev.map(item => [item.id, item]));
+        return normalized.map(nextItem => {
+          const oldItem = prevById.get(nextItem.id);
+          if (
+            oldItem &&
+            oldItem.status === nextItem.status &&
+            !isRunningStatus(nextItem.status)
+          ) {
+            return oldItem;
+          }
+          return nextItem;
+        });
+      });
+
+      if (isInitial) {
         setSelectedSimulation(current =>
           normalized.some(s => s.id === current) ? current : (normalized[0]?.id || "")
         );
-      } catch (err) {
-        if (active) setError(err.message);
-      } finally {
-        if (active) setLoading(false);
+      } else {
+        setSelectedSimulation(current =>
+          current && !normalized.some(s => s.id === current) ? "" : current
+        );
       }
-    };
-    fetchSimulations();
-    return () => { active = false; };
+      setError(null);
+    } catch (err) {
+      if (isInitial && isMountedRef.current) setError(err.message);
+    } finally {
+      if (isInitial && isMountedRef.current) setLoading(false);
+    }
   }, []);
 
-  // 2. Fetch headline KPIs & prosumers count of every simulation
   useEffect(() => {
-    if (!rawSimulations.length) return;
-    let active = true;
+    fetchSimulationsList(true);
+  }, [fetchSimulationsList]);
 
-    setSummaries(
-      Object.fromEntries(
-        rawSimulations.map(sim => [
-          sim.id,
-          {
+  // Poll list automatically while any simulation is pending/running
+  const hasRunningSimulations = useMemo(
+    () => rawSimulations.some(sim => isRunningStatus(sim.status)),
+    [rawSimulations]
+  );
+
+  useEffect(() => {
+    if (!hasRunningSimulations) return;
+    const interval = setInterval(() => {
+      fetchSimulationsList(false);
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [hasRunningSimulations, fetchSimulationsList]);
+
+  // 2. Poll detailed status directly in the side panel for the selected running simulation
+  const selectedItemBase = useMemo(
+    () => rawSimulations.find(item => item.id === selectedSimulation) || null,
+    [rawSimulations, selectedSimulation]
+  );
+
+  useEffect(() => {
+    if (!selectedItemBase || !isRunningStatus(selectedItemBase.status)) {
+      setLiveStatus(null);
+      return;
+    }
+
+    let active = true;
+    let timer;
+
+    const pollSelectedStatus = async () => {
+      try {
+        const statusData = await api.getSimulationStatus(selectedItemBase.id);
+        if (!active) return;
+
+        if (statusData.status === "cancelled") {
+          setLiveStatus(null);
+          await fetchSimulationsList(false);
+          return;
+        }
+
+        setLiveStatus(statusData);
+
+        if (isRunningStatus(statusData.status)) {
+          timer = window.setTimeout(pollSelectedStatus, 2000);
+        } else {
+          await fetchSimulationsList(false);
+        }
+      } catch {
+        if (!active) return;
+        await fetchSimulationsList(false);
+      }
+    };
+
+    pollSelectedStatus();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [selectedItemBase?.id, selectedItemBase?.status, fetchSimulationsList]);
+
+  // 3. Fetch headline KPIs & prosumers count of completed simulations (once per simulation)
+  useEffect(() => {
+    const completedSims = rawSimulations.filter(sim => sim.status === "completed");
+    const simsToLoad = completedSims.filter(
+      sim => !requestedSummariesRef.current.has(sim.id)
+    );
+    if (!simsToLoad.length) return;
+
+    simsToLoad.forEach(sim => requestedSummariesRef.current.add(sim.id));
+
+    setSummaries(prev => {
+      const next = { ...prev };
+      for (const sim of simsToLoad) {
+        if (!next[sim.id]) {
+          next[sim.id] = {
             status: "loading",
-            experiments: [],
+            scenarios: [],
             headline: null,
             prosumersCount: sim.prosumersCount ?? null,
-          },
-        ])
-      )
-    );
+          };
+        }
+      }
+      return next;
+    });
 
     const loadOne = async sim => {
-      let experiments = [];
+      let scenarios = [];
       let headline = null;
       let periodLabel = null;
       let referenceName = null;
       let prosumersCount = sim.prosumersCount ?? null;
 
       try {
-        const experimentData = await api.getExperiments(sim.id);
-        experiments = Array.isArray(experimentData)
-          ? experimentData
-          : (experimentData?.experiments ?? []);
+        const scenarioData = await api.getExperiments(sim.id);
+        scenarios = Array.isArray(scenarioData)
+          ? scenarioData
+          : (scenarioData?.experiments ?? scenarioData?.scenarios ?? []);
 
         if (prosumersCount == null) {
-          prosumersCount = extractProsumersCount(experimentData);
+          prosumersCount = extractProsumersCount(scenarioData);
         }
 
-        if (experiments.length) {
-          const first = experiments[0];
+        if (scenarios.length) {
+          const first = scenarios[0];
           referenceName =
             first.name ??
             first.experiment_name ??
@@ -798,12 +1170,12 @@ export default function SimulationsResultsPage() {
           }
         }
 
-        if (active) {
+        if (isMountedRef.current) {
           setSummaries(current => ({
             ...current,
             [sim.id]: {
               status: "ready",
-              experiments,
+              scenarios,
               headline,
               periodLabel,
               referenceName,
@@ -812,12 +1184,12 @@ export default function SimulationsResultsPage() {
           }));
         }
       } catch {
-        if (active) {
+        if (isMountedRef.current) {
           setSummaries(current => ({
             ...current,
             [sim.id]: {
               status: "error",
-              experiments: [],
+              scenarios: [],
               headline: null,
               prosumersCount,
             },
@@ -826,13 +1198,31 @@ export default function SimulationsResultsPage() {
       }
     };
 
-    runPool(rawSimulations, 4, loadOne);
-    return () => { active = false; };
+    runPool(simsToLoad, 2, loadOne);
   }, [rawSimulations]);
 
   const items = useMemo(
-    () => rawSimulations.map(sim => ({ ...sim, summary: summaries[sim.id] })),
-    [rawSimulations, summaries]
+    () =>
+      rawSimulations.map(sim => {
+        if (sim.id === selectedSimulation && liveStatus) {
+          return {
+            ...sim,
+            status: liveStatus.status || sim.status,
+            progressPercentage:
+              liveStatus.progress_percentage ?? sim.progressPercentage,
+            currentScenario:
+              liveStatus.current_experiment ?? sim.currentScenario,
+            totalScenarios:
+              liveStatus.total_experiments ?? sim.totalScenarios,
+            prosumersCount:
+              liveStatus.prosumers_count ?? sim.prosumersCount,
+            error: liveStatus.error ?? sim.error,
+            summary: summaries[sim.id],
+          };
+        }
+        return { ...sim, summary: summaries[sim.id] };
+      }),
+    [rawSimulations, summaries, selectedSimulation, liveStatus]
   );
 
   const visibleItems = useMemo(() => {
@@ -842,6 +1232,12 @@ export default function SimulationsResultsPage() {
       : items;
 
     return [...filtered].sort((a, b) => {
+      if (sort.key === "date" && sort.dir === "desc") {
+        const aRun = Number(isRunningStatus(a.status));
+        const bRun = Number(isRunningStatus(b.status));
+        if (aRun !== bRun) return bRun - aRun;
+      }
+
       if (sort.key === "name") {
         const cmp = a.name.localeCompare(b.name, undefined, { numeric: true });
         return sort.dir === "asc" ? cmp : -cmp;
@@ -857,7 +1253,12 @@ export default function SimulationsResultsPage() {
 
   const selectedItem = items.find(item => item.id === selectedSimulation);
   const selectedSummary = selectedItem?.summary;
-  const loadedCount = Object.values(summaries).filter(s => s.status !== "loading").length;
+  const selectedIsRunning = selectedItem ? isRunningStatus(selectedItem.status) : false;
+
+  const completedItems = items.filter(item => item.status === "completed");
+  const loadedCount = completedItems.filter(
+    sim => summaries[sim.id] && summaries[sim.id].status !== "loading"
+  ).length;
 
   const toggleSelectedSimulation = id => {
     const nextId = selectedSimulation === id ? "" : id;
@@ -886,8 +1287,60 @@ export default function SimulationsResultsPage() {
     if (comparedIds.length > 0) {
       params.set("simulations", comparedIds.join(","));
     }
-    navigate(`/results/compare-simulations?${params.toString()}`);
+    const queryStr = params.toString();
+    navigate(queryStr ? `/results/compare-simulations?${queryStr}` : "/results/compare-simulations");
   };
+
+  const handleConfirmAction = async () => {
+    const target = confirmState.simulation;
+    if (!target) return;
+
+    setConfirmState(prev => ({ ...prev, busy: true }));
+    try {
+      if (confirmState.type === "delete") {
+        await api.deleteSimulation(target.id);
+
+        requestedSummariesRef.current.delete(target.id);
+        setRawSimulations(prev => prev.filter(s => s.id !== target.id));
+        setComparedIds(prev => prev.filter(id => id !== target.id));
+        setSummaries(prev => {
+          const next = { ...prev };
+          delete next[target.id];
+          return next;
+        });
+        if (selectedSimulation === target.id) {
+          clearSelection();
+        }
+      } else if (confirmState.type === "cancel") {
+        await api.cancelSimulation(target.id);
+
+        requestedSummariesRef.current.delete(target.id);
+        setRawSimulations(prev => prev.filter(s => s.id !== target.id));
+        if (selectedSimulation === target.id) {
+          clearSelection();
+        }
+        fetchSimulationsList(false);
+      }
+
+      setConfirmState({ open: false, type: null, simulation: null, busy: false });
+    } catch (err) {
+      setError(err.message);
+      setConfirmState({ open: false, type: null, simulation: null, busy: false });
+    }
+  };
+
+  const selectedScenariosCount =
+    selectedSummary?.status === "ready"
+      ? selectedSummary.scenarios.length
+      : (selectedItem?.totalScenarios ?? selectedItem?.scenariosCount);
+
+  const selectedProsumersCount =
+    selectedSummary?.prosumersCount ?? selectedItem?.prosumersCount;
+
+  const progressPct = Math.max(
+    0,
+    Math.min(100, Math.round(selectedItem?.progressPercentage ?? 0))
+  );
 
   return (
     <main className="page-width results-page simulations-results-page">
@@ -901,12 +1354,15 @@ export default function SimulationsResultsPage() {
         </div>
 
         <div className="results-actions">
-          {comparedIds.length >= 2 && (
-            <button type="button" className="button-primary sim-header-cta" onClick={goToComparePage}>
-              <GitCompareArrows size={15} />
-              Compare simulations ({comparedIds.length})
-            </button>
-          )}
+          <button
+            type="button"
+            className="button-primary sim-header-cta"
+            onClick={goToComparePage}
+          >
+            <GitCompareArrows size={15} />
+            Compare simulations{comparedIds.length > 0 ? ` (${comparedIds.length})` : ""}
+          </button>
+
           <Link className="button-secondary sim-header-cta" to="/configure/data">
             <Plus size={15} />
             New simulation
@@ -988,19 +1444,17 @@ export default function SimulationsResultsPage() {
               </div>
 
               {view === "cards" && (
-                <select
-                  className="sim-select sim-sort-select"
+                <CustomSelect
+                  id="sim-sort-select"
+                  ariaLabel="Sort simulations"
+                  className="sim-sort-dropdown"
+                  options={SORT_OPTIONS}
                   value={`${sort.key}:${sort.dir}`}
-                  aria-label="Sort simulations"
-                  onChange={event => {
-                    const [key, dir] = event.target.value.split(":");
+                  onChange={val => {
+                    const [key, dir] = val.split(":");
                     setSort({ key, dir });
                   }}
-                >
-                  {SORT_OPTIONS.map(option => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
+                />
               )}
 
               <div className="sim-view-toggle" role="group" aria-label="Display mode">
@@ -1030,7 +1484,8 @@ export default function SimulationsResultsPage() {
                 {visibleItems.length === items.length
                   ? `${items.length} simulation${items.length === 1 ? "" : "s"}`
                   : `${visibleItems.length} of ${items.length} simulations`}
-                {loadedCount < items.length && ` · loading indicators (${loadedCount}/${items.length})`}
+                {loadedCount < completedItems.length &&
+                  ` · loading indicators (${loadedCount}/${completedItems.length})`}
               </p>
             </div>
 
@@ -1075,7 +1530,15 @@ export default function SimulationsResultsPage() {
             <aside className="wizard-card sim-preview" aria-live="polite">
               <div className="sim-preview-header">
                 <div>
-                  <p className="eyebrow">Selected simulation</p>
+                  <p className="eyebrow">
+                    {selectedIsRunning
+                      ? "Simulation in progress"
+                      : selectedItem.status === "failed"
+                        ? "Simulation failed"
+                        : selectedItem.status === "cancelled"
+                          ? "Simulation cancelled"
+                          : "Selected simulation"}
+                  </p>
                   <h2 className="sim-preview-title">{selectedItem.name}</h2>
                 </div>
 
@@ -1095,101 +1558,243 @@ export default function SimulationsResultsPage() {
                   <Calendar size={13} aria-hidden="true" />
                   {selectedItem.date ? formatDateTime(selectedItem.date) : "Date unavailable"}
                 </span>
-                {selectedSummary?.status === "ready" && (
+
+                {selectedScenariosCount != null && (
                   <span>
                     <Layers size={13} aria-hidden="true" />
-                    {selectedSummary.experiments.length} experiment
-                    {selectedSummary.experiments.length === 1 ? "" : "s"}
+                    {selectedScenariosCount} scenario{selectedScenariosCount === 1 ? "" : "s"}
+                  </span>
+                )}
+
+                {selectedProsumersCount != null && (
+                  <span>
+                    <Users size={13} aria-hidden="true" />
+                    {selectedProsumersCount} prosumer{selectedProsumersCount === 1 ? "" : "s"}
                   </span>
                 )}
               </div>
 
-              {(!selectedSummary || selectedSummary.status === "loading") && (
-                <p className="table-note">Loading key indicators...</p>
-              )}
+              {selectedIsRunning ? (
+                <>
+                  <div className="sim-preview-block">
+                    <span className="sim-preview-section-label">Live execution status</span>
 
-              {selectedSummary?.status === "error" && (
-                <p className="field-error">The results of this simulation could not be loaded.</p>
-              )}
+                    <div className="sim-running-box">
+                      <div className="sim-running-box-head">
+                        <span className="sim-running-state-label">
+                          {selectedItem.status === "pending" ? (
+                            <Clock size={14} aria-hidden="true" />
+                          ) : (
+                            <Loader2 size={14} className="sim-spin" aria-hidden="true" />
+                          )}
+                          <strong>
+                            {selectedItem.status === "cancelling"
+                              ? "Stopping simulation..."
+                              : selectedItem.status === "pending"
+                                ? "Queued · Preparing inputs"
+                                : "Running optimization"}
+                          </strong>
+                        </span>
+                        <span className="sim-running-pct">{progressPct}%</span>
+                      </div>
 
-              {selectedSummary?.status === "ready" && selectedSummary.headline && (
-                <div className="sim-preview-block">
-                  <span className="sim-preview-section-label">
-                    Key indicators · {selectedSummary.referenceName}
-                    {selectedSummary.periodLabel ? ` (${selectedSummary.periodLabel})` : ""}
-                  </span>
+                      <div className="sim-progress-bar">
+                        <span style={{ width: `${Math.max(6, progressPct)}%` }} />
+                      </div>
 
-                  <div className="sim-preview-kpis">
-                    <div className="sim-preview-tile">
-                      <span>Total saved</span>
-                      <strong>
-                        {selectedSummary.headline.totalSaved != null
-                          ? euro(selectedSummary.headline.totalSaved)
-                          : "—"}
-                      </strong>
-                    </div>
-
-                    <div className="sim-preview-tile">
-                      <span>Self-sufficiency</span>
-                      <strong>
-                        {selectedSummary.headline.selfSufficiency != null
-                          ? percent(selectedSummary.headline.selfSufficiency)
-                          : "—"}
-                      </strong>
-                    </div>
-
-                    <div className="sim-preview-tile">
-                      <span>Fairness index</span>
-                      <strong>
-                        {selectedSummary.headline.fairness != null
-                          ? selectedSummary.headline.fairness.toFixed(3)
-                          : "—"}
-                      </strong>
-                    </div>
-
-                    <div className="sim-preview-tile">
-                      <span>Avoided emissions</span>
-                      <strong>
-                        {selectedSummary.headline.avoidedEmissions != null
-                          ? `${Math.round(selectedSummary.headline.avoidedEmissions).toLocaleString("en-GB")} kg`
-                          : "—"}
-                      </strong>
+                      <div className="sim-running-details">
+                        {selectedItem.totalScenarios ? (
+                          <span>
+                            Scenario <strong>{selectedItem.currentScenario || 0}</strong> of{" "}
+                            <strong>{selectedItem.totalScenarios}</strong> completed
+                          </span>
+                        ) : (
+                          <span>Initializing simulation scenarios…</span>
+                        )}
+                        <small>Results will appear here automatically once finished.</small>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
 
-              <div className="sim-actions">
-                <Link
-                  className="button-primary"
-                  to={`/results/community?simulation=${encodeURIComponent(selectedItem.id)}`}
-                >
-                  View detailed results
-                  <ArrowRight size={15} />
-                </Link>
+                  <div className="sim-actions">
+                    <button
+                      type="button"
+                      className="button-danger-outline"
+                      disabled={selectedItem.status === "cancelling"}
+                      onClick={() =>
+                        setConfirmState({
+                          open: true,
+                          type: "cancel",
+                          simulation: selectedItem,
+                          busy: false,
+                        })
+                      }
+                    >
+                      <Square size={14} />
+                      {selectedItem.status === "cancelling"
+                        ? "Cancelling..."
+                        : "Cancel simulation"}
+                    </button>
+                  </div>
+                </>
+              ) : selectedItem.status === "failed" || selectedItem.status === "cancelled" ? (
+                <>
+                  <div className="sim-failed-box" role="alert">
+                    <XCircle size={16} aria-hidden="true" />
+                    <p>
+                      {selectedItem.status === "cancelled"
+                        ? "This simulation was stopped before completion."
+                        : selectedItem.error || "The simulation could not be completed."}
+                    </p>
+                  </div>
 
-                <button
-                  type="button"
-                  className={`button-secondary${comparedIds.includes(selectedItem.id) ? " is-compared-btn" : ""}`}
-                  onClick={() => toggleCompare(selectedItem.id)}
-                >
-                  {comparedIds.includes(selectedItem.id) ? (
-                    <>
-                      <Check size={15} />
-                      Added to comparison
-                    </>
-                  ) : (
-                    <>
-                      <Plus size={15} />
-                      Add to comparison
-                    </>
+                  <div className="sim-actions">
+                    <button
+                      type="button"
+                      className="button-danger-outline"
+                      onClick={() =>
+                        setConfirmState({
+                          open: true,
+                          type: "delete",
+                          simulation: selectedItem,
+                          busy: false,
+                        })
+                      }
+                    >
+                      <Trash2 size={15} />
+                      Delete simulation
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {(!selectedSummary || selectedSummary.status === "loading") && (
+                    <p className="table-note">Loading key indicators...</p>
                   )}
-                </button>
-              </div>
+
+                  {selectedSummary?.status === "error" && (
+                    <p className="field-error">The results of this simulation could not be loaded.</p>
+                  )}
+
+                  {selectedSummary?.status === "ready" && selectedSummary.headline && (
+                    <div className="sim-preview-block">
+                      <span className="sim-preview-section-label">
+                        Key indicators · {selectedSummary.referenceName}
+                        {selectedSummary.periodLabel ? ` (${selectedSummary.periodLabel})` : ""}
+                      </span>
+
+                      <div className="sim-preview-kpis">
+                        <div className="sim-preview-tile">
+                          <span>Total saved</span>
+                          <strong>
+                            {selectedSummary.headline.totalSaved != null
+                              ? euro(selectedSummary.headline.totalSaved)
+                              : "—"}
+                          </strong>
+                        </div>
+
+                        <div className="sim-preview-tile">
+                          <span>Self-sufficiency</span>
+                          <strong>
+                            {selectedSummary.headline.selfSufficiency != null
+                              ? percent(selectedSummary.headline.selfSufficiency)
+                              : "—"}
+                          </strong>
+                        </div>
+
+                        <div className="sim-preview-tile">
+                          <span>Fairness index</span>
+                          <strong>
+                            {selectedSummary.headline.fairness != null
+                              ? selectedSummary.headline.fairness.toFixed(3)
+                              : "—"}
+                          </strong>
+                        </div>
+
+                        <div className="sim-preview-tile">
+                          <span>Avoided emissions</span>
+                          <strong>
+                            {selectedSummary.headline.avoidedEmissions != null
+                              ? `${Math.round(selectedSummary.headline.avoidedEmissions).toLocaleString("en-GB")} kg`
+                              : "—"}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="sim-actions">
+                    <Link
+                      className="button-primary"
+                      to={`/results/community?simulation=${encodeURIComponent(selectedItem.id)}`}
+                    >
+                      View detailed results
+                      <ArrowRight size={15} />
+                    </Link>
+
+                    <button
+                      type="button"
+                      className={`button-secondary${comparedIds.includes(selectedItem.id) ? " is-compared-btn" : ""}`}
+                      onClick={() => toggleCompare(selectedItem.id)}
+                    >
+                      {comparedIds.includes(selectedItem.id) ? (
+                        <>
+                          <Check size={15} />
+                          Added to comparison
+                        </>
+                      ) : (
+                        <>
+                          <Plus size={15} />
+                          Add to comparison
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="button-danger-outline"
+                      onClick={() =>
+                        setConfirmState({
+                          open: true,
+                          type: "delete",
+                          simulation: selectedItem,
+                          busy: false,
+                        })
+                      }
+                    >
+                      <Trash2 size={15} />
+                      Delete simulation
+                    </button>
+                  </div>
+                </>
+              )}
             </aside>
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmState.open}
+        title={
+          confirmState.type === "cancel"
+            ? "Cancel running simulation?"
+            : "Delete simulation permanently?"
+        }
+        description={
+          confirmState.type === "cancel"
+            ? `Are you sure you want to stop "${confirmState.simulation?.name}"? Current progress will be lost.`
+            : `Are you sure you want to delete "${confirmState.simulation?.name}"? This simulation and all its results will be deleted forever and cannot be undone.`
+        }
+        confirmLabel={
+          confirmState.type === "cancel" ? "Stop simulation" : "Delete forever"
+        }
+        cancelLabel="Keep"
+        busy={confirmState.busy}
+        onCancel={() =>
+          setConfirmState({ open: false, type: null, simulation: null, busy: false })
+        }
+        onConfirm={handleConfirmAction}
+      />
     </main>
   );
 }
