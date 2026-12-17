@@ -820,14 +820,6 @@ export default function CompareResultsPage() {
                                   checked={isChecked}
                                   onChange={() => toggleIndicator(indicator.id)}
                                 />
-                                <span
-                                  className={`option-check${isChecked ? " is-checked" : ""}`}
-                                  aria-hidden="true"
-                                >
-                                  {isChecked && (
-                                    <Check size={11} strokeWidth={3} />
-                                  )}
-                                </span>
                                 <span>{indicator.label}</span>
                               </label>
                             );

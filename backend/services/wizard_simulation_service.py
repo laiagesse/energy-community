@@ -506,7 +506,7 @@ def _run_simulation(
 
         results = fullfactorial_app(
             doe_matrix=doe,
-            number_iterations=200,
+            number_iterations=30,
             prosumer_based_data=prosumer_matrix,
             df_EC_parameters=community_parameters,
             master_data_map=master_data_map,

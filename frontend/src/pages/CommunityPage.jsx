@@ -3,32 +3,49 @@ import { useWizard } from "../context/WizardContext";
 import { Field, SectionCard, DataFooter, DataHeader, RadioCard } from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
 
+const defaultValues = {
+  communityPv: "40",
+  communityWind: "5",
+  communityBattery: "25",
+
+  pvCost: "950",
+  windCost: "2500",
+  batteryCost: "550",
+
+  pvLife: "25",
+  windLife: "20",
+  batteryLife: "12",
+
+  batteryChargePrice: "0.15",
+  p2pRule: "market",
+};
+
 const groups = [
   {
     title: "Community installations",
     description: "Installed capacity of each technology shared by the community.",
     fields: [
-      ["communityPv", "Solar PV", "kW", "0"],
-      ["communityWind", "Wind", "kW", "1.58"],
-      ["communityBattery", "Battery", "kWh", "0"],
+      ["communityPv", "Solar PV", "kW", defaultValues.communityPv],
+      ["communityWind", "Wind", "kW", defaultValues.communityWind],
+      ["communityBattery", "Battery", "kWh", defaultValues.communityBattery],
     ],
   },
   {
     title: "Investment costs",
     description: "Initial investment cost for each technology.",
     fields: [
-      ["pvCost", "Solar PV", "€/kW", "1000"],
-      ["windCost", "Wind", "€/kW", "2000"],
-      ["batteryCost", "Battery", "€/kWh", "800"],
+      ["pvCost", "Solar PV", "€/kW", defaultValues.pvCost],
+      ["windCost", "Wind", "€/kW", defaultValues.windCost],
+      ["batteryCost", "Battery", "€/kWh", defaultValues.batteryCost],
     ],
   },
   {
     title: "Lifespan",
     description: "Expected lifespan of each technology.",
     fields: [
-      ["pvLife", "Solar PV", "years", "25"],
-      ["windLife", "Wind", "years", "30"],
-      ["batteryLife", "Battery", "years", "10"],
+      ["pvLife", "Solar PV", "years", defaultValues.pvLife],
+      ["windLife", "Wind", "years", defaultValues.windLife],
+      ["batteryLife", "Battery", "years", defaultValues.batteryLife],
     ],
   },
 ];
@@ -59,23 +76,6 @@ const rules = [
       "Surplus energy is traded with other community members before being exported to the grid.",
   },
 ];
-
-const defaultValues = {
-  pvCost: "1000",
-  windCost: "2000",
-  batteryCost: "800",
-
-  pvLife: "25",
-  windLife: "30",
-  batteryLife: "10",
-
-  communityPv: "0",
-  communityWind: "1.58",
-  communityBattery: "0",
-
-  batteryChargePrice: "0.1677",
-  p2pRule: "market",
-};
 
 export default function CommunityPage() {
   const { community, setCommunity } = useWizard();
@@ -183,7 +183,7 @@ export default function CommunityPage() {
               value={form.batteryChargePrice}
               onChange={(value) => update("batteryChargePrice", value)}
               unit="€/kWh"
-              placeholder="e.g. 0.1677"
+              placeholder={`e.g. ${defaultValues.batteryChargePrice}`}
               error={showErrors ? errors.batteryChargePrice : ""}
             />
           </div>

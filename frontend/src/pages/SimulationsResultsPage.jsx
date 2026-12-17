@@ -909,13 +909,6 @@ function SimulationsChart({
           </div>
         )}
       </div>
-
-      <p className="table-note">
-        Each point represents a completed simulation (baseline scenario, annual period).
-        {missing > 0 &&
-          ` ${missing} simulation${missing === 1 ? "" : "s"} without data for these metrics ${missing === 1 ? "is" : "are"} hidden.`}
-        {" "}Click a point to inspect its summary on the right.
-      </p>
     </div>
   );
 }
