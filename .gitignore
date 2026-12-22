@@ -65,3 +65,7 @@ Results/*
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+/backend/Results/Results_DOE/*
+!/backend/Results/Results_DOE/2026-12-08_21-21-47_simulacio-amb-fitxers_282de6/
+!/backend/Results/Results_DOE/2026-12-08_21-21-47_simulacio-amb-fitxers_282de6/**
