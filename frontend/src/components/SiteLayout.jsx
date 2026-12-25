@@ -47,6 +47,7 @@ export default function SiteLayout() {
   useEffect(() => {
     setMenuOpen(false);
     setLangOpen(false);
+    window.scrollTo(0, 0);
   }, [location.pathname]);
 
   useEffect(() => {
