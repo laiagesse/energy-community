@@ -1473,40 +1473,37 @@ def fullfactorial_app(
     seed,
     experiment_timestamp=None,
     cancel_event=None,
+    on_experiment_done=None,
 ):
     def _check_cancelled():
         if cancel_event is not None and cancel_event.is_set():
             raise RuntimeError("Simulation cancelled by user.")
 
     _check_cancelled()
-    print(f'Starting Full factorial experiment...')
+    print("Starting Full factorial experiment...")
 
     grand_corr_matrices_dict = build_grand_correlation_matrices(master_data_map)
     num_prosumers = prosumer_based_data.shape[1]
-    months = list(master_data_map['Solar'])
+    months = list(master_data_map["Solar"])
     variable_indices = {name: index for index, name in enumerate(master_data_map)}
     n_days_by_month = get_month_day_counts(master_data_map)
     if experiment_timestamp is None:
         experiment_timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
 
-    ## Saving variables
     time_based_data_list = []
     solar_m_list = []
     wind_m_list = []
 
-    community_stadistics_per_experiment = []
-    prosumer_stadistics_per_experiment = []
-
     p2p_mapping = {
-        'Market': 'P2P_market',
-        'One price': 'P2P_one_price',
-        'Social': 'P2P_social',
-        'Environmental': 'P2P_enviromental',  # Note: Fixed spelling to match frontend
+        "Market": "P2P_market",
+        "One price": "P2P_one_price",
+        "Social": "P2P_social",
+        "Environmental": "P2P_enviromental",
     }
 
     np.random.seed(seed)
 
-    ### We do one first loop to create the randomized data
+    # 1. Generació de dades estocàstiques compartides entre experiments
     for rep in range(number_iterations):
         _check_cancelled()
 
@@ -1526,19 +1523,18 @@ def fullfactorial_app(
             SP_m = final_simulation_data[month][3].flatten()
 
             load_matrix = np.vstack([
-                final_simulation_data[month][variable_indices[f'C{p + 1}']].flatten()
+                final_simulation_data[month][variable_indices[f"C{p + 1}"]].flatten()
                 for p in range(num_prosumers)
             ])
-
             buy_prices = [
                 final_simulation_data[month][
-                    variable_indices.get(f'BP{p + 1}', variable_indices['BP'])
+                    variable_indices.get(f"BP{p + 1}", variable_indices["BP"])
                 ].flatten()
                 for p in range(num_prosumers)
             ]
             sell_prices = [
                 final_simulation_data[month][
-                    variable_indices.get(f'SP{p + 1}', variable_indices['SP'])
+                    variable_indices.get(f"SP{p + 1}", variable_indices["SP"])
                 ].flatten()
                 for p in range(num_prosumers)
             ]
@@ -1563,148 +1559,97 @@ def fullfactorial_app(
         solar_m_list.append(solar_m_dictionary)
         wind_m_list.append(wind_m_dictionary)
 
-    ### STARTING THE EXPERIMENT LOOP
+    # 2. Bucle d'experiments (mes x regla P2P)
+    total_experiments = len(doe_matrix)
+    completed_count = 0
+
     for experiment_number in doe_matrix.index:
         _check_cancelled()
 
         start_time = time.time()
         current_row = doe_matrix.loc[experiment_number]
 
-        month = str(current_row['Month']).lower()
-        raw_p2p = current_row['P2P Method']
+        month = str(current_row["Month"]).lower()
+        raw_p2p = str(current_row["P2P Method"]).strip()
         if raw_p2p not in p2p_mapping:
             raise ValueError(f"Unknown P2P method: {raw_p2p}")
         P2P_method = p2p_mapping[raw_p2p]
 
-        print(f"\n--- Running Experiment {experiment_number}/{len(doe_matrix)} ---")
+        print(f"\n--- Running Experiment {experiment_number}/{total_experiments} ---")
         print(f"Config: {month}, {P2P_method}")
 
-        # Create fresh copies for this experiment
         current_prosumer_data = prosumer_based_data.copy()
         current_EC_parameters = df_EC_parameters.copy()
 
-        # STARTING MONTECARLO
-        try:
-            all_prosumer = []
-            all_community = []
-            all_sum_analysis = []
+        all_prosumer = []
+        all_community = []
+        all_intermediates = []
 
-            for rep in range(number_iterations):
-                _check_cancelled()
-
-                time_based_data = time_based_data_list[rep][month]
-                raw_solar = solar_m_list[rep][month]
-                raw_wind = wind_m_list[rep][month]
-                current_time_based_data = time_based_data.copy()
-
-                E_pv_pr = raw_solar * current_EC_parameters.loc['pw_pv_pr', 'Value']
-                E_wt_pr = raw_wind * current_EC_parameters.loc['pw_wt_pr', 'Value']
-
-                # Run the simulation (Pass current_EC_parameters, NOT the global one)
-                _, results_data, time_based_data_results, _, flow_P2P = twin(
-                    current_time_based_data,
-                    current_prosumer_data,
-                    current_EC_parameters,
-                    E_pv_pr,
-                    E_wt_pr,
-                    P2P_method,
-                )
-
-                kpis, community, economic_kpis, social_kpis, enviromental_kpis, sum_analysis_data = (
-                    compute_prosumer_kpis(
-                        current_prosumer_data,
-                        results_data,
-                        flow_P2P,
-                        current_time_based_data,
-                        current_EC_parameters,
-                    )
-                )
-
-                combined = pd.concat(
-                    [kpis, economic_kpis, social_kpis, enviromental_kpis], axis=1
-                )
-                all_prosumer.append(combined)
-                all_community.append(community)
-                all_sum_analysis.append(sum_analysis_data)
-
+        for rep in range(number_iterations):
             _check_cancelled()
 
-            stats_comm, stats_prosumer, prosumer_labels, kpi_names = analyse_montecarlo_no_plots(
-                all_prosumer,
-                all_community,
-                all_sum_analysis,
-                number_iterations,
-                n_days_by_month[month],
-                month,
+            time_based_data = time_based_data_list[rep][month]
+            raw_solar = solar_m_list[rep][month]
+            raw_wind = wind_m_list[rep][month]
+            current_time_based_data = time_based_data.copy()
+
+            E_pv_pr = raw_solar * current_EC_parameters.loc["pw_pv_pr", "Value"]
+            E_wt_pr = raw_wind * current_EC_parameters.loc["pw_wt_pr", "Value"]
+
+            _, results_data, _, _, flow_P2P = twin(
+                current_time_based_data,
+                current_prosumer_data,
+                current_EC_parameters,
+                E_pv_pr,
+                E_wt_pr,
                 P2P_method,
             )
 
-            community_stadistics_per_experiment.append(stats_comm)
-            prosumer_stadistics_per_experiment.append(stats_prosumer)
-
-            _check_cancelled()
-
-            checkpoint_folder = os.path.join(
-                RESULTS_DOE_ROOT,
-                str(experiment_timestamp),
-                "DOE_Individual_Experiments",
+            kpis, community, economic_kpis, social_kpis, enviromental_kpis, _, intermediates_df = (
+                compute_prosumer_kpis(
+                    current_prosumer_data,
+                    results_data,
+                    flow_P2P,
+                    current_time_based_data,
+                    current_EC_parameters,
+                    return_intermediates=True,
+                )
             )
-            os.makedirs(checkpoint_folder, exist_ok=True)
 
-            file_name = f"Exp_{experiment_number}_{month}_{P2P_method}.xlsx"
-            file_path = os.path.join(checkpoint_folder, file_name)
+            combined = pd.concat(
+                [kpis, economic_kpis, social_kpis, enviromental_kpis], axis=1
+            )
+            all_prosumer.append(combined)
+            all_community.append(community)
+            all_intermediates.append(intermediates_df)
 
-            with pd.ExcelWriter(file_path) as writer:
-                stats_comm.to_excel(writer, sheet_name="Community KPIs")
-                stats_prosumer.to_excel(writer, sheet_name="Prosumer KPIs")
+        _check_cancelled()
 
-            print(f"--> Saved checkpoint: {file_name}")
+        # Només la mitjana entre iteracions (KPIs + dades intermèdies)
+        comm_mean_series = pd.DataFrame(all_community).mean(numeric_only=True)
+        pros_mean_df = pd.concat(all_prosumer).groupby(level=0).mean(numeric_only=True)
+        inter_mean_df = pd.concat(all_intermediates).groupby(level=0).mean(numeric_only=True)
 
-            _check_cancelled()
-            try:
-                if os.path.exists("Results/current_simulation_status.json"):
-                    with open("Results/current_simulation_status.json", "r", encoding="utf-8") as f:
-                        status_data = json.load(f)
+        completed_count += 1
 
-                    if status_data.get("status") == "cancelled":
-                        raise RuntimeError("Simulation cancelled by user.")
+        if on_experiment_done is not None:
+            on_experiment_done(
+                run_order=int(experiment_number),
+                p2p_method=raw_p2p,
+                period=month,
+                factors={"P2P Method": raw_p2p},
+                comm_mean=comm_mean_series.to_dict(),
+                pros_mean=pros_mean_df.to_dict(orient="index"),
+                intermediates_mean=inter_mean_df.to_dict(orient="index"),
+                current_experiment=completed_count,
+                total_experiments=total_experiments,
+            )
 
-                    status_data["current"] = list(doe_matrix.index).index(experiment_number) + 1
-
-                    with open("Results/current_simulation_status.json", "w", encoding="utf-8") as f:
-                        json.dump(status_data, f)
-            except RuntimeError:
-                raise
-            except Exception:
-                pass
-
-        except Exception as e:
-            _check_cancelled()
-            print(f"\nFATAL ERROR IN EXPERIMENT {experiment_number}: {e}")
-            print("Stopping the massive loop early, but saving all completed experiments safely!")
-            doe_matrix = doe_matrix.iloc[:len(community_stadistics_per_experiment)]
-            break
-
-        # STOPPING THE STOPWATCH AND ESTIMATING TIME
-        end_time = time.time()
-        duration_minutes = (end_time - start_time) / 60
-        runs_completed = list(doe_matrix.index).index(experiment_number) + 1
-        runs_left = len(doe_matrix) - runs_completed
-        est_hours = (runs_left * duration_minutes) / 60
-
-        print(f"--> Run time: {duration_minutes:.2f} mins. Estimated time remaining: {est_hours:.2f} hours.\n")
-
-    _check_cancelled()
-
-    df_master_comm, df_master_pros = export_doe_results_to_excel_app(
-        doe_matrix,
-        community_stadistics_per_experiment,
-        prosumer_stadistics_per_experiment,
-        experiment_timestamp,
-    )
+        duration_minutes = (time.time() - start_time) / 60
+        print(f"--> Finished {month} ({raw_p2p}) in {duration_minutes:.2f} mins ({completed_count}/{total_experiments}).")
 
     print("\n--- Full Factorial DoE Complete! ---")
-    return df_master_comm, df_master_pros
+    return completed_count
 
 ##########################################################
 ## APP POST-PROCESSING: baseline KPI export + CI/Pareto/Sobol plots

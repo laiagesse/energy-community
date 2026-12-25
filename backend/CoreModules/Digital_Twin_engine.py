@@ -1162,7 +1162,7 @@ def sum_analysis_UPC(UPC_results_data, prosumer_based_data, time_based_data):
 
 
 #Computes KPI's
-def compute_prosumer_kpis(prosumer_based_data, results_data, flow_P2P, time_based_data, df_EC_parameters, UPC_results_data=None):
+def compute_prosumer_kpis(prosumer_based_data, results_data, flow_P2P, time_based_data, df_EC_parameters, UPC_results_data=None, return_intermediates=False):
     if UPC_results_data is not None:
         sum_analysis_data = sum_analysis_UPC(UPC_results_data, prosumer_based_data, time_based_data)
         H = UPC_results_data.shape[2]
@@ -1322,7 +1322,53 @@ def compute_prosumer_kpis(prosumer_based_data, results_data, flow_P2P, time_base
     community['Enviromental impact'] = period_total_emissions.sum() / period_previous_emissions.sum() if period_previous_emissions.sum() != 0 else 0
     community['TOTAL carbon payback time'] = total_upfront.sum() / period_carbon_savings.sum() if period_carbon_savings.sum() != 0 else 0
 
-    return kpis, community, economic_kpis, social_kpis, enviromental_kpis, sum_analysis_data
+    if not return_intermediates:
+        return kpis, community, economic_kpis, social_kpis, enviromental_kpis, sum_analysis_data
+
+    intermediates_df = pd.DataFrame(
+        {
+            "E_total": E_total,
+            "own_consump": own_consump,
+            "batt_discharge": batt_discharge,
+            "batt_charge": batt_charge,
+            "P2G": P2G,
+            "G2P": G2P,
+            "P2P_received": P2P_received,
+            "P2P_given": P2P_given,
+            "net_final_bill": net_final_bill,
+            "saved_money": saved_money,
+            "profit_due_to_P2P": profit_due_to_P2P,
+            "PV_profit": PV_profit,
+            "WT_profit": WT_profit,
+            "bat_profit": bat_profit,
+            "battery_disch_own_consump": battery_disch_own_consump,
+            "battery_disch_P2P": battery_disch_P2P,
+            "battery_charge_own_generation": battery_charge_own_generation,
+            "battery_charge_grid": battery_charge_grid,
+            "hypothetical_consumption_cost": hypothetical_consumption_cost,
+            "generation_PV": generation_PV,
+            "generation_WT": generation_WT,
+            "total_load": total_load,
+            "energy_surplus": energy_surplus,
+            "energy_deficit": energy_deficit,
+            "period_hardware_emissions": period_hardware_emissions,
+            "period_previous_emissions": period_previous_emissions,
+            "period_current_grid_emissions": period_current_grid_emissions,
+            "period_total_emissions": period_total_emissions,
+            "period_carbon_savings": period_carbon_savings,
+            "invested_pv": invested_pv,
+            "invested_wt": invested_wt,
+            "invested_bat": invested_bat,
+            "total_invested": total_invested,
+            "envi_upfront_PV": envi_upfront_PV,
+            "envi_upfront_WT": envi_upfront_WT,
+            "envi_upfront_BATT": envi_upfront_BATT,
+            "total_upfront": total_upfront,
+        },
+        index=[f"P{i+1}" for i in range(num_prosumers)],
+    )
+
+    return kpis, community, economic_kpis, social_kpis, enviromental_kpis, sum_analysis_data, intermediates_df
 
 
 

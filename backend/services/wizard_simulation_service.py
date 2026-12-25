@@ -16,6 +16,7 @@ import pandas as pd
 import calendar
 import unicodedata
 import shutil
+from services import db
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATASET = BACKEND_ROOT / "Datasets" / "Default"
@@ -468,6 +469,18 @@ def _validate_configuration(
 _cancel_events: dict[str, threading.Event] = {}
 
 
+def _map_kpis(raw: dict[str, Any], key_map: dict[str, str]) -> dict[str, float | None]:
+    mapped: dict[str, float | None] = {}
+    for orig_name, value in raw.items():
+        api_key = key_map.get(orig_name, orig_name)
+        try:
+            num = float(value)
+            mapped[api_key] = num if np.isfinite(num) else None
+        except (TypeError, ValueError):
+            mapped[api_key] = None
+    return mapped
+
+
 def _run_simulation(
     simulation_id: str,
     name: str,
@@ -479,9 +492,12 @@ def _run_simulation(
     master_data_map: dict[str, Any],
     cancel_event: threading.Event,
 ):
-    sim_dir = BACKEND_ROOT / "Results" / "Results_DOE" / simulation_id
     prosumers_count = int(prosumer_matrix.shape[1])
     scenarios_count = int(len(doe))
+
+    # Assignem un experiment_id estable per a cada regla P2P (ex: experiment_1, experiment_2...)
+    unique_p2p = list(dict.fromkeys(str(v).strip() for v in doe["P2P Method"].tolist()))
+    p2p_to_exp_id = {p2p: f"experiment_{idx}" for idx, p2p in enumerate(unique_p2p, start=1)}
 
     try:
         from CoreModules.doe_engine import fullfactorial_app
@@ -489,22 +505,63 @@ def _run_simulation(
         if cancel_event.is_set():
             raise RuntimeError("Simulation cancelled by user.")
 
-        with _jobs_lock:
-            _jobs[simulation_id].update(
-                status="running",
-                total_experiments=scenarios_count,
-                prosumers_count=prosumers_count,
+        db.update_simulation(
+            simulation_id,
+            status="running",
+            baseline_p2p=baseline_p2p,
+            prosumers_count=prosumers_count,
+            scenarios_count=scenarios_count,
+            total_experiments=scenarios_count,
+            current_experiment=0,
+            progress_percentage=0.0,
+            doe_json=doe.reset_index().to_json(orient="records"),
+        )
+
+        def _on_experiment_done(
+            run_order: int,
+            p2p_method: str,
+            period: str,
+            factors: dict[str, Any],
+            comm_mean: dict[str, Any],
+            pros_mean: dict[str, dict[str, Any]],
+            intermediates_mean: dict[str, dict[str, Any]],
+            current_experiment: int,
+            total_experiments: int,
+        ) -> None:
+            comm_kpis = _map_kpis(comm_mean, db.COMMUNITY_KPI_KEYS)
+            pros_kpis = {
+                pid: _map_kpis(kpis, db.PROSUMER_KPI_KEYS)
+                for pid, kpis in pros_mean.items()
+            }
+            # Suma comunitària de les dades intermèdies del mes
+            comm_inter: dict[str, float] = {}
+            for key in db.ADDITIVE_INTERMEDIATES + db.FIXED_INTERMEDIATES:
+                comm_inter[key] = sum(
+                    float(vals.get(key, 0.0)) for vals in intermediates_mean.values()
+                )
+
+            db.save_monthly_experiment_result(
+                simulation_id=simulation_id,
+                experiment_id=p2p_to_exp_id[p2p_method],
+                run_order=run_order,
+                p2p_method=p2p_method,
+                period=period,
+                factors=factors,
+                community_kpis_mean=comm_kpis,
+                community_intermediates=comm_inter,
+                prosumer_kpis_mean=pros_kpis,
+                prosumer_intermediates=intermediates_mean,
             )
 
-        if not cancel_event.is_set():
-            _write_progress_file({
-                "status": "running",
-                "current": 0,
-                "total": scenarios_count,
-                "start_time": created_at,
-            })
+            pct = (100.0 * current_experiment / total_experiments) if total_experiments else 0.0
+            db.update_simulation(
+                simulation_id,
+                current_experiment=current_experiment,
+                total_experiments=total_experiments,
+                progress_percentage=round(pct, 2),
+            )
 
-        results = fullfactorial_app(
+        fullfactorial_app(
             doe_matrix=doe,
             number_iterations=30,
             prosumer_based_data=prosumer_matrix,
@@ -513,62 +570,30 @@ def _run_simulation(
             seed=10,
             experiment_timestamp=simulation_id,
             cancel_event=cancel_event,
+            on_experiment_done=_on_experiment_done,
         )
 
         if cancel_event.is_set():
             raise RuntimeError("Simulation cancelled by user.")
 
-        if not isinstance(results, tuple) or len(results) != 2:
-            raise RuntimeError("The simulation engine did not return community and prosumer results.")
+        # Quan tenim els 12 mesos d'una regla P2P, calculem i guardem l'anual exacte
+        for p2p_method in unique_p2p:
+            db.compute_and_save_annual_results(simulation_id, p2p_method)
 
-        community_results, prosumer_results = results
-        if len(community_results) < scenarios_count or len(prosumer_results) < scenarios_count:
-            raise RuntimeError("The simulation engine stopped before completing every experiment.")
-
-        sim_dir.mkdir(parents=True, exist_ok=True)
-        (sim_dir / "metadata.json").write_text(
-            json.dumps(
-                {
-                    "id": simulation_id,
-                    "name": name,
-                    "created_at": created_at,
-                    "baseline_p2p": baseline_p2p,
-                    "prosumers_count": prosumers_count,
-                    "scenarios_count": scenarios_count,
-                },
-                ensure_ascii=False,
-                indent=2,
-            ),
-            encoding="utf-8",
+        db.update_simulation(
+            simulation_id,
+            status="completed",
+            current_experiment=scenarios_count,
+            progress_percentage=100.0,
+            error_message=None,
         )
-
-        _write_progress_file({"status": "completed", "current": scenarios_count, "total": scenarios_count})
-        with _jobs_lock:
-            _jobs[simulation_id].update(
-                status="completed",
-                current_experiment=scenarios_count,
-                progress_percentage=100.0,
-            )
     except Exception as error:
         if cancel_event.is_set():
             _logger.info("Community simulation %s was cancelled.", simulation_id)
-            shutil.rmtree(sim_dir, ignore_errors=True)
-            with _jobs_lock:
-                if simulation_id in _jobs:
-                    _jobs[simulation_id].update(status="cancelled", error=None)
-            try:
-                _write_progress_file({"status": "cancelled"})
-            except OSError:
-                pass
+            db.update_simulation(simulation_id, status="cancelled", error_message=None)
         else:
             _logger.exception("Community simulation %s failed.", simulation_id)
-            with _jobs_lock:
-                if simulation_id in _jobs:
-                    _jobs[simulation_id].update(status="failed", error=str(error))
-            try:
-                _write_progress_file({"status": "failed", "error": str(error)})
-            except OSError:
-                _logger.exception("Could not persist failure status for simulation %s.", simulation_id)
+            db.update_simulation(simulation_id, status="failed", error_message=str(error))
     finally:
         with _jobs_lock:
             _cancel_events.pop(simulation_id, None)
@@ -592,39 +617,37 @@ def start_simulation(configuration: dict[str, Any], upload_files: dict[str, Any]
     if not _simulation_lock.acquire(blocking=False):
         raise SimulationBusyError("Another community simulation is already running.")
 
+    db.init_db()
     simulation_id, name, created_at = _build_simulation_meta(configuration)
     cancel_event = threading.Event()
     prosumers_count = len(configuration.get("prosumers") or [])
 
     with _jobs_lock:
         _cancel_events[simulation_id] = cancel_event
-        _jobs[simulation_id] = {
-            "simulation_id": simulation_id,
-            "name": name,
-            "created_at": created_at,
-            "status": "pending",
-            "current_experiment": 0,
-            "total_experiments": None,
-            "prosumers_count": prosumers_count,
-            "progress_percentage": 0.0,
-            "error": None,
-        }
 
     try:
         _validate_configuration(configuration, upload_files)
+        db.create_simulation(
+            simulation_id=simulation_id,
+            name=name,
+            created_at=created_at,
+            config=configuration,
+            prosumers_count=prosumers_count,
+        )
+
         master_data_map = _prepare_inputs(configuration, upload_files)
         prosumer_matrix = _build_prosumer_matrix(configuration["prosumers"])
         community_parameters = _build_community_parameters(configuration["community"])
         doe, baseline_p2p = _build_doe(configuration, configuration["prosumers"])
 
-        with _jobs_lock:
-            _jobs[simulation_id].update(
-                status="running",
-                total_experiments=len(doe),
-                prosumers_count=int(prosumer_matrix.shape[1]),
-            )
-
-        _write_progress_file({"status": "running", "current": 0, "total": len(doe), "start_time": created_at})
+        db.update_simulation(
+            simulation_id,
+            status="running",
+            total_experiments=len(doe),
+            scenarios_count=len(doe),
+            baseline_p2p=baseline_p2p,
+            prosumers_count=int(prosumer_matrix.shape[1]),
+        )
 
         worker = threading.Thread(
             target=_run_simulation,
@@ -645,7 +668,6 @@ def start_simulation(configuration: dict[str, Any], upload_files: dict[str, Any]
         worker.start()
     except Exception:
         with _jobs_lock:
-            _jobs.pop(simulation_id, None)
             _cancel_events.pop(simulation_id, None)
         _simulation_lock.release()
         raise
@@ -654,85 +676,68 @@ def start_simulation(configuration: dict[str, Any], upload_files: dict[str, Any]
 
 
 def get_simulation_status(simulation_id: str) -> dict[str, Any] | None:
-    with _jobs_lock:
-        job = _jobs.get(simulation_id)
-        if job is None:
-            return None
-        status = dict(job)
-        event = _cancel_events.get(simulation_id)
-
-    if event is not None and event.is_set():
-        status["status"] = "cancelled"
-        return status
-
-    if status["status"] == "running":
-        progress_path = BACKEND_ROOT / "Results" / "current_simulation_status.json"
-        if progress_path.exists():
-            try:
-                with progress_path.open("r", encoding="utf-8") as file:
-                    progress = json.load(file)
-                if progress.get("status") == "running":
-                    current = int(progress.get("current", 0))
-                    total = int(progress.get("total", status.get("total_experiments") or 0))
-                    status["current_experiment"] = current
-                    status["total_experiments"] = total
-                    status["progress_percentage"] = (100.0 * current / total) if total else 0.0
-            except (ValueError, TypeError, OSError):
-                _logger.exception("Could not read progress data for simulation %s.", simulation_id)
-    return status
+    db.init_db()
+    with db.get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM simulations WHERE id = ?",
+            (simulation_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "simulation_id": row["id"],
+        "name": row["name"],
+        "created_at": row["created_at"],
+        "status": row["status"],
+        "current_experiment": row["current_experiment"],
+        "total_experiments": row["total_experiments"],
+        "prosumers_count": row["prosumers_count"],
+        "progress_percentage": row["progress_percentage"],
+        "start_time": row["created_at"],
+        "error": row["error_message"],
+    }
 
 
 def list_active_simulations() -> list[dict[str, Any]]:
-    with _jobs_lock:
-        active_ids = [
-            sim_id
-            for sim_id, job in _jobs.items()
-            if job.get("status") in ("pending", "running")
-            and not (_cancel_events.get(sim_id) and _cancel_events[sim_id].is_set())
-        ]
-
-    active_items: list[dict[str, Any]] = []
-    for sim_id in active_ids:
-        status = get_simulation_status(sim_id)
-        if status and status.get("status") in ("pending", "running"):
-            active_items.append({
-                "id": status["simulation_id"],
-                "name": status["name"],
-                "created_at": status["created_at"],
-                "status": status["status"],
-                "current_experiment": status.get("current_experiment"),
-                "total_experiments": status.get("total_experiments"),
-                "scenarios_count": status.get("total_experiments"),
-                "prosumers_count": status.get("prosumers_count"),
-                "progress_percentage": status.get("progress_percentage", 0.0),
-            })
-    return active_items
+    db.init_db()
+    with db.get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM simulations
+            WHERE status IN ('pending', 'running')
+            ORDER BY created_at DESC
+            """
+        ).fetchall()
+    return [
+        {
+            "id": row["id"],
+            "name": row["name"],
+            "created_at": row["created_at"],
+            "status": row["status"],
+            "current_experiment": row["current_experiment"],
+            "total_experiments": row["total_experiments"],
+            "scenarios_count": row["scenarios_count"],
+            "prosumers_count": row["prosumers_count"],
+            "progress_percentage": row["progress_percentage"],
+        }
+        for row in rows
+    ]
 
 
 def cancel_simulation(simulation_id: str) -> dict[str, Any]:
-    with _jobs_lock:
-        job = _jobs.get(simulation_id)
-        if job is None:
-            raise KeyError(f"Simulation '{simulation_id}' not found.")
-        if job.get("status") not in ("pending", "running", "cancelling"):
-            raise ValueError(f"Simulation '{simulation_id}' is not currently running.")
+    status = get_simulation_status(simulation_id)
+    if status is None:
+        raise KeyError(f"Simulation '{simulation_id}' not found.")
+    if status["status"] not in ("pending", "running"):
+        raise ValueError(f"Simulation '{simulation_id}' is not currently running.")
 
+    with _jobs_lock:
         event = _cancel_events.get(simulation_id)
         if event is not None:
             event.set()
-        job["status"] = "cancelled"
-        job["error"] = None
-        snapshot = dict(job)
 
-    sim_dir = BACKEND_ROOT / "Results" / "Results_DOE" / simulation_id
-    shutil.rmtree(sim_dir, ignore_errors=True)
-
-    try:
-        _write_progress_file({"status": "cancelled"})
-    except OSError:
-        pass
-
-    return snapshot
+    db.update_simulation(simulation_id, status="cancelled", error_message=None)
+    return get_simulation_status(simulation_id) or status
 
 
 def validate_upload_name(field_name: str, filename: str) -> None:
