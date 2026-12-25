@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Home,
   SlidersHorizontal,
@@ -33,7 +33,7 @@ const NAV_ITEMS = [
   { to: "/contact", label: "Contact", icon: Mail },
 ];
 
-export default function SiteLayout() {
+export default function SiteLayout({ user, onLogout }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [language, setLanguage] = useState(() => {
@@ -43,6 +43,7 @@ export default function SiteLayout() {
 
   const langRef = useRef(null);
   const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     setMenuOpen(false);
@@ -89,6 +90,11 @@ export default function SiteLayout() {
     localStorage.setItem("community-twin-language", code);
     document.documentElement.lang = code.toLowerCase();
     setLangOpen(false);
+  };
+
+  const handleSignOut = () => {
+    onLogout?.();
+    navigate("/");
   };
 
   const getNavLinkClass = (matchPrefix) => ({ isActive }) => {
@@ -177,6 +183,25 @@ export default function SiteLayout() {
                 </ul>
               )}
             </div>
+
+            {user ? (
+              <div className="auth-actions">
+                <span className="auth-user-name" title={user.email}>
+                  {user.name || user.email}
+                </span>
+                <button
+                  type="button"
+                  className="auth-button"
+                  onClick={handleSignOut}
+                >
+                  Log out
+                </button>
+              </div>
+            ) : (
+              <NavLink to="/login" className="auth-button auth-button-primary">
+                Log in
+              </NavLink>
+            )}
 
             <button
               className={`menu-toggle ${menuOpen ? "open" : ""}`}

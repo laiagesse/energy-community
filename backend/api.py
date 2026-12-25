@@ -1,26 +1,40 @@
+import base64
+import hashlib
+import hmac
 import json
-from typing import Dict, List, Optional, Union, Any
+import os
+import time
 from enum import Enum
-from fastapi import FastAPI, HTTPException, Request
-from pydantic import BaseModel, Field, ValidationError
+from typing import Any, Dict, List, Optional
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
+
+from services.db import (
+    authenticate_user,
+    create_user,
+    get_user_by_id,
+    init_db,
+    mark_orphaned_simulations_failed,
+)
 from services.results_service import (
-    get_experiments,
+    delete_simulation,
     get_experiment_community_kpis,
     get_experiment_prosumer_kpis,
+    get_experiments,
     list_simulations,
-    delete_simulation
 )
-from fastapi.middleware.cors import CORSMiddleware
 from services.wizard_simulation_service import (
     SimulationBusyError,
     SimulationInputError,
+    cancel_simulation,
     get_simulation_status,
+    list_active_simulations,
     start_simulation,
     validate_upload_name,
-    cancel_simulation,
-    list_active_simulations,
 )
 
 app = FastAPI(
@@ -33,6 +47,96 @@ This API defines the interface between the Digital Twin and the other components
     version="1.0.0"
 )
 
+init_db()
+mark_orphaned_simulations_failed()
+
+AUTH_SECRET = os.getenv("AUTH_SECRET", "dev-secret-change-me-in-production")
+
+
+def _create_access_token(user_id: str) -> str:
+    payload = f"{user_id}:{int(time.time()) + 60 * 60 * 24 * 7}"  # 7 dies
+    sig = hmac.new(
+        AUTH_SECRET.encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    raw = f"{payload}:{sig}".encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("utf-8")
+
+
+def _verify_access_token(token: str) -> str | None:
+    try:
+        raw = base64.urlsafe_b64decode(token.encode("utf-8")).decode("utf-8")
+        user_id, exp_str, sig = raw.split(":", 2)
+        if int(exp_str) < int(time.time()):
+            return None
+        payload = f"{user_id}:{exp_str}"
+        expected_sig = hmac.new(
+            AUTH_SECRET.encode("utf-8"),
+            payload.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        return user_id
+    except Exception:
+        return None
+
+
+def get_current_user(authorization: str | None = Header(default=None)) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
+    token = authorization.removeprefix("Bearer ").strip()
+    user_id = _verify_access_token(token)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid or expired token.")
+
+    user = get_user_by_id(user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="User not found.")
+
+    return user
+
+
+class RegisterRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=6, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+@app.post("/auth/register", status_code=201, tags=["Auth"])
+def register_user(payload: RegisterRequest):
+    try:
+        user = create_user(payload.name, payload.email, payload.password)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    return {
+        "access_token": _create_access_token(user["id"]),
+        "token_type": "bearer",
+        "user": user,
+    }
+
+
+@app.post("/auth/login", tags=["Auth"])
+def login_user(payload: LoginRequest):
+    user = authenticate_user(payload.email, payload.password)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    return {
+        "access_token": _create_access_token(user["id"]),
+        "token_type": "bearer",
+        "user": user,
+    }
+
+
 # Allows the development frontend to call the backend from its own local port.
 # Restrict this list to the deployed frontend origin before production deployment.
 app.add_middleware(
@@ -42,6 +146,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 class DataSource(str, Enum):
     default = "default"
@@ -67,6 +172,7 @@ class SimulationStatus(str, Enum):
     running = "running"
     completed = "completed"
     failed = "failed"
+    cancelled = "cancelled"
 
 
 class PlotCategory(str, Enum):
@@ -75,152 +181,53 @@ class PlotCategory(str, Enum):
     sobol = "Sobol Plots"
 
 
-# INPUT MODELS
-
 class DatasetFiles(BaseModel):
-    pv: str = Field(
-        ...,
-        title="PV generation file",
-        description=(
-            "CSV file containing photovoltaic generation data. "
-            "The file must contain two columns: Datetime and Value."
-        ),
-        examples=[
-            "Photovoltaic_generation_data.csv"
-        ],
-    )
-
-    wind: str = Field(
-        ...,
-        title="Wind generation file",
-        description=(
-            "CSV file containing wind generation data. "
-            "The file must contain two columns: Datetime and Value."
-        ),
-        examples=[
-            "Wind_generation_data.csv"
-        ],
-    )
-
-    buying_price: str = Field(
-        ...,
-        title="Electricity buying price file",
-        description=(
-            "CSV file containing the electricity buying price. "
-            "The file must contain two columns: Datetime and Value."
-        ),
-        examples=[
-            "Spanish_Buying_price_ESIOS.csv"
-        ],
-    )
-
-    selling_price: str = Field(
-        ...,
-        title="Electricity selling price file",
-        description=(
-            "CSV file containing the electricity selling price. "
-            "The file must contain two columns: Datetime and Value."
-        ),
-        examples=[
-            "Spanish_Selling_price_ESIOS.csv"
-        ],
-    )
-
-    consumptions: str = Field(
-        ...,
-        title="Prosumer consumption file",
-        description=(
-            "CSV file containing the consumption profile of the "
-            "prosumers. The first column must be Datetime and the "
-            "remaining columns represent individual prosumers."
-        ),
-        examples=[
-            "Consumption.csv"
-        ],
-    )
+    pv: str = Field(..., title="PV generation file", examples=["Photovoltaic_generation_data.csv"])
+    wind: str = Field(..., title="Wind generation file", examples=["Wind_generation_data.csv"])
+    buying_price: str = Field(..., title="Electricity buying price file", examples=["Spanish_Buying_price_ESIOS.csv"])
+    selling_price: str = Field(..., title="Electricity selling price file", examples=["Spanish_Selling_price_ESIOS.csv"])
+    consumptions: str = Field(..., title="Prosumer consumption file", examples=["Consumption.csv"])
 
 
 class DatasetConfiguration(BaseModel):
-    data_source: DataSource = Field(..., description="Default or custom dataset.", examples=[
-        "custom", "default"], )
-    dataset_folder: Optional[str] = Field(
-        None,
-        title="Dataset folder",
-        description=(
-            "Path of the folder containing the datasets."
-            "Mainly applicable when a custom dataset is selected."
-        ),
-        examples=[
-            "Datasets/Custom/MyCommunity",
-        ],
-    )
-    files: Optional[DatasetFiles] = Field(
-        None,
-        title="Dataset files",
-        description=(
-            "Files used by the simulation. Required when a custom "
-            "dataset is selected."
-        ),
-    )
+    data_source: DataSource = Field(..., description="Default or custom dataset.", examples=["custom", "default"])
+    dataset_folder: Optional[str] = Field(None, title="Dataset folder", examples=["Datasets/Custom/MyCommunity"])
+    files: Optional[DatasetFiles] = Field(None, title="Dataset files")
 
 
 class CommunityParameters(BaseModel):
-    UIC_PV: float = Field(1000.0, description="Unit investment cost of photovoltaic generation (€/kW).", gt=0)
-    UIC_WT: float = Field(2000.0, description="Unit investment cost of wind generation (€/kW).", gt=0)
-    UIC_B: float = Field(800.0, description="Unit investment cost of battery capacity (€/kWh).", gt=0)
-
-    UL_PV: float = Field(25.0, description="Useful lifetime of photovoltaic panels (years).", gt=0)
-    UL_WT: float = Field(30.0, description="Useful lifetime of wind turbines (years).", gt=0)
-    UL_B: float = Field(10.0, description="Useful lifetime of batteries (years).", gt=0)
-
-    pw_pv_pr: float = Field(0.0, description="Reference installed PV capacity per prosumer (kW).", ge=0)
-    pw_wt_pr: float = Field(1.5762, description="Reference installed wind capacity per prosumer (kW).", ge=0)
-    ic_pr: float = Field(0.0, description="Reference installed battery capacity per prosumer (kWh).", ge=0)
-
-    BP_charging_allowed: float = Field(
-        0.1677,
-        description="Threshold buying price from the grid, from which charging battery from the grid is allowed."
-    )
+    UIC_PV: float = Field(1000.0, gt=0)
+    UIC_WT: float = Field(2000.0, gt=0)
+    UIC_B: float = Field(800.0, gt=0)
+    UL_PV: float = Field(25.0, gt=0)
+    UL_WT: float = Field(30.0, gt=0)
+    UL_B: float = Field(10.0, gt=0)
+    pw_pv_pr: float = Field(0.0, ge=0)
+    pw_wt_pr: float = Field(1.5762, ge=0)
+    ic_pr: float = Field(0.0, ge=0)
+    BP_charging_allowed: float = Field(0.1677)
 
 
 class AdvancedParameters(BaseModel):
-    MCH: float = Field(0.15, description="Maintenance cost parameter for charging-related assets.")
-    MDCH: float = Field(0.15, description="Maintenance cost parameter for discharging-related assets.")
-    PR: float = Field(1.0, description="Performance ratio.")
-    CO2_eq_upfront_PV: float = Field(
-        1887.0,
-        description="Upfront PV emissions (kg CO2 eq per kW installed)."
-    )
-    CO2_eq_upfront_WT: float = Field(
-        1235.0,
-        description="Upfront wind emissions (kg CO2 eq per kW installed)."
-    )
-    CO2_eq_upfront_batt: float = Field(
-        55.0,
-        description="Upfront battery emissions (kg CO2 eq per kWh installed)."
-    )
-    CO2_eq_emission_grid: float = Field(
-        0.308,
-        description="Grid electricity emissions factor (kg CO2 eq per kWh)."
-    )
+    MCH: float = Field(0.15)
+    MDCH: float = Field(0.15)
+    PR: float = Field(1.0)
+    CO2_eq_upfront_PV: float = Field(1887.0)
+    CO2_eq_upfront_WT: float = Field(1235.0)
+    CO2_eq_upfront_batt: float = Field(55.0)
+    CO2_eq_emission_grid: float = Field(0.308)
 
 
 class Prosumer(BaseModel):
-    prosumer_id: str = Field(..., description="Unique identifier of the prosumer.", examples=["Prosumer_1"], )
-
-    alpha: float = Field(0.2,
-                         description="Sharing rate of the energy produced by no-consumption points allocated to the prosumer.")
-    MPW_PV: float = Field(15.0, description="Maximum power of PV panels that can be installed for this prosumer (kW).")
-    MPW_WT: float = Field(15.0,
-                          description="Maximum power of wind turbines that can be installed for this prosumer (kW).")
-    ME_B: float = Field(10.0,
-                        description="Maximum energy capacity of batteries that can be installed for this prosumer (kWh).")
-
-    pw_pv: float = Field(0.0, description="Installed PV capacity for this prosumer (kW).")
-    pw_wt: float = Field(0.0, description="Installed wind capacity for this prosumer (kW).")
-    ic_B: float = Field(0.0, description="Installed battery capacity for this prosumer (kWh).")
-
-    tariff: float = Field(3.0, description="Prosumer energy tariff identifier.")
+    prosumer_id: str = Field(..., examples=["Prosumer_1"])
+    alpha: float = Field(0.2)
+    MPW_PV: float = Field(15.0)
+    MPW_WT: float = Field(15.0)
+    ME_B: float = Field(10.0)
+    pw_pv: float = Field(0.0)
+    pw_wt: float = Field(0.0)
+    ic_B: float = Field(0.0)
+    tariff: float = Field(3.0)
 
 
 class LevelDefinition(BaseModel):
@@ -230,118 +237,42 @@ class LevelDefinition(BaseModel):
 
 
 class FactorConfig(BaseModel):
-    seasons: Optional[List[Season]] = Field(
-        None,
-        description="Seasons considered in the Design of Experiments."
-    )
-    p2p_methods: Optional[List[P2PMethod]] = Field(
-        None,
-        description="P2P trading methods considered in the Design of Experiments."
-    )
-    tariff_variance_pct: Optional[float] = Field(
-        default=None,
-        ge=1,
-        le=100,
-        description="Percentage variation applied to the prosumer tariff."
-    )
-    consumption_variance_pct: Optional[float] = Field(
-        default=None,
-        ge=1,
-        le=100,
-        description="Percentage variation applied to the consumption profiles."
-    )
-    battery: Optional[List[LevelDefinition]] = Field(
-        None,
-        description="Battery capacity levels considered in the Design of Experiments."
-    )
-    wt_installed: Optional[List[LevelDefinition]] = Field(
-        None,
-        description="Wind capacity levels considered in the Design of Experiments."
-    )
-    pv_installed: Optional[List[LevelDefinition]] = Field(
-        None,
-        description="PV capacity levels considered in the Design of Experiments."
-    )
+    seasons: Optional[List[Season]] = None
+    p2p_methods: Optional[List[P2PMethod]] = None
+    tariff_variance_pct: Optional[float] = Field(default=None, ge=1, le=100)
+    consumption_variance_pct: Optional[float] = Field(default=None, ge=1, le=100)
+    battery: Optional[List[LevelDefinition]] = None
+    wt_installed: Optional[List[LevelDefinition]] = None
+    pv_installed: Optional[List[LevelDefinition]] = None
 
 
 class BaselineConfig(BaseModel):
-    season: Optional[Season] = Field(
-        None,
-        description="Season used for the baseline configuration."
-    )
-    p2p_method: Optional[P2PMethod] = Field(
-        None,
-        description="P2P trading method used for the baseline configuration."
-    )
-    tariff_variance_pct: Optional[float] = Field(
-        default=None,
-        ge=0,
-        le=100,
-        description="Tariff variation used for the baseline configuration."
-    )
-    consumption_variance_pct: Optional[float] = Field(
-        default=None,
-        ge=0,
-        le=100,
-        description="Consumption variation used for the baseline configuration."
-    )
-    battery_level_id: Optional[int] = Field(
-        None,
-        description="Identifier of the battery level used for the baseline configuration."
-    )
-    wt_installed_level_id: Optional[int] = Field(
-        None,
-        description="Identifier of the wind capacity level used for the baseline configuration."
-    )
-    pv_installed_level_id: Optional[int] = Field(
-        None,
-        description="Identifier of the PV capacity level used for the baseline configuration."
-    )
+    season: Optional[Season] = None
+    p2p_method: Optional[P2PMethod] = None
+    tariff_variance_pct: Optional[float] = Field(default=None, ge=0, le=100)
+    consumption_variance_pct: Optional[float] = Field(default=None, ge=0, le=100)
+    battery_level_id: Optional[int] = None
+    wt_installed_level_id: Optional[int] = None
+    pv_installed_level_id: Optional[int] = None
 
 
 class DoEConfiguration(BaseModel):
-    enabled: bool = Field(
-        True,
-        description="Whether the Design of Experiments is enabled."
-    )
-    factors: FactorConfig = Field(
-        ...,
-        description="Factors considered in the Design of Experiments."
-    )
-    baseline: BaselineConfig = Field(
-        None,
-        description="Baseline configuration used as a reference for the experiments."
-    )
+    enabled: bool = True
+    factors: FactorConfig
+    baseline: BaselineConfig = None
 
 
 class MonteCarloSettings(BaseModel):
-    num_iterations: int = Field(
-        200,
-        ge=1,
-        description="Number of Monte Carlo simulations per experiment."
-    )
-    n_days: int = Field(
-        31,
-        ge=1,
-        le=365,
-        description="Number of simulated days per season."
-    )
-    sim_seed: int = Field(
-        10,
-        description="Random seed used to make the stochastic experiment repeatable."
-    )
+    num_iterations: int = Field(200, ge=1)
+    n_days: int = Field(31, ge=1, le=365)
+    sim_seed: int = 10
 
 
 class SimulationRequest(BaseModel):
     dataset: DatasetConfiguration
     community_parameters: CommunityParameters
     advanced_parameters: Optional[AdvancedParameters] = None
-    prosumers: List[Prosumer] = Field(
-        ...,
-        min_length=1,
-        max_length=1000,
-        description="Prosumer configuration. The application supports 1 to 1000 prosumers."
-    )
+    prosumers: List[Prosumer] = Field(..., min_length=1, max_length=1000)
     doe: DoEConfiguration
     monte_carlo: MonteCarloSettings
 
@@ -354,14 +285,8 @@ class WizardSimulationRequest(BaseModel):
     alternatives: Dict[str, Any]
 
 
-# OUTPUT MODELS
-
 class HealthStatus(BaseModel):
-    status: str = Field(
-        "ok",
-        description="Current health status of the API.",
-        examples=["ok"]
-    )
+    status: str = Field("ok", examples=["ok"])
 
 
 class ExperimentSummary(BaseModel):
@@ -403,8 +328,10 @@ class ExperimentKPI(BaseModel):
     ci_low: float
     ci_high: float
 
+
 class ExperimentProsumerKPI(ExperimentKPI):
     prosumer: str
+
 
 class BaselineCommunityKPI(BaseModel):
     kpi: str
@@ -412,6 +339,7 @@ class BaselineCommunityKPI(BaseModel):
     spring: Optional[str] = None
     summer: Optional[str] = None
     winter: Optional[str] = None
+
 
 class BaselineProsumerKPI(BaseModel):
     prosumer: str
@@ -421,10 +349,13 @@ class BaselineProsumerKPI(BaseModel):
     summer: Optional[str] = None
     winter: Optional[str] = None
 
+
 class PlotListResponse(BaseModel):
     experiment_id: str
     category: PlotCategory
     filenames: List[str]
+
+
 # ============================================================
 # DOCUMENTED ENDPOINTS
 # ============================================================
@@ -433,12 +364,10 @@ class PlotListResponse(BaseModel):
     tags=["System"],
     summary="Check API health",
     description="Checks whether the FastAPI service is running correctly.",
-    response_model=HealthStatus
+    response_model=HealthStatus,
 )
 def health_check():
-    return HealthStatus(
-        status="ok"
-    )
+    return HealthStatus(status="ok")
 
 
 @app.post(
@@ -452,7 +381,10 @@ def health_check():
         "The request is executed asynchronously by the existing Digital Twin engine."
     ),
 )
-async def launch_wizard_simulation(request: Request):
+async def launch_wizard_simulation(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+):
     form = await request.form()
     raw_configuration = form.get("configuration")
     if not isinstance(raw_configuration, str):
@@ -474,7 +406,11 @@ async def launch_wizard_simulation(request: Request):
         upload_files[field_name] = value
 
     try:
-        simulation_id = start_simulation(configuration, upload_files)
+        simulation_id = start_simulation(
+            configuration,
+            upload_files,
+            user_id=current_user["id"],
+        )
     except SimulationBusyError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except SimulationInputError as error:
@@ -489,20 +425,42 @@ async def launch_wizard_simulation(request: Request):
     tags=["Simulation"],
     summary="Get community simulation status",
 )
-def read_wizard_simulation_status(simulation_id: str):
-    status = get_simulation_status(simulation_id)
+def read_wizard_simulation_status(
+    simulation_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    status = get_simulation_status(simulation_id, user_id=current_user["id"])
     if status is None:
         raise HTTPException(status_code=404, detail="Simulation not found.")
     return status
 
 
-@app.get("/simulations")
-def get_simulations():
+@app.post(
+    "/simulations/{simulation_id}/cancel",
+    response_model=SimulationStatusResponse,
+    tags=["Simulation"],
+    summary="Cancel a running simulation",
+)
+def cancel_wizard_simulation(
+    simulation_id: str,
+    current_user: dict = Depends(get_current_user),
+):
     try:
-        active = list_active_simulations()
+        return cancel_simulation(simulation_id, user_id=current_user["id"])
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@app.get("/simulations")
+def get_simulations(current_user: dict = Depends(get_current_user)):
+    try:
+        uid = current_user["id"]
+        active = list_active_simulations(user_id=uid)
         active_ids = {item["id"] for item in active}
 
-        raw_completed = list_simulations()
+        raw_completed = list_simulations(user_id=uid)
         completed_items = (
             raw_completed.get("items", [])
             if isinstance(raw_completed, dict)
@@ -523,19 +481,27 @@ def get_simulations():
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
+
 @app.delete("/simulations/{simulation_id}", status_code=204)
-def remove_simulation(simulation_id: str):
+def remove_simulation(
+    simulation_id: str,
+    current_user: dict = Depends(get_current_user),
+):
     try:
-        delete_simulation(simulation_id)
+        delete_simulation(simulation_id, user_id=current_user["id"])
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
+
 @app.get("/simulations/{simulation_id}/experiments")
-def read_simulation_experiments(simulation_id: str):
+def read_simulation_experiments(
+    simulation_id: str,
+    current_user: dict = Depends(get_current_user),
+):
     try:
-        return get_experiments(simulation_id)
+        return get_experiments(simulation_id, user_id=current_user["id"])
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except ValueError as error:
@@ -543,9 +509,17 @@ def read_simulation_experiments(simulation_id: str):
 
 
 @app.get("/simulations/{simulation_id}/experiments/{experiment_id}/kpis/community")
-def read_simulation_community_kpis(simulation_id: str, experiment_id: str):
+def read_simulation_community_kpis(
+    simulation_id: str,
+    experiment_id: str,
+    current_user: dict = Depends(get_current_user),
+):
     try:
-        return get_experiment_community_kpis(simulation_id, experiment_id)
+        return get_experiment_community_kpis(
+            simulation_id,
+            experiment_id,
+            user_id=current_user["id"],
+        )
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except ValueError as error:
@@ -553,228 +527,23 @@ def read_simulation_community_kpis(simulation_id: str, experiment_id: str):
 
 
 @app.get("/simulations/{simulation_id}/experiments/{experiment_id}/kpis/prosumers")
-def read_simulation_prosumer_kpis(simulation_id: str, experiment_id: str):
+def read_simulation_prosumer_kpis(
+    simulation_id: str,
+    experiment_id: str,
+    current_user: dict = Depends(get_current_user),
+):
     try:
-        return get_experiment_prosumer_kpis(simulation_id, experiment_id)
-    except FileNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-
-
-"""
-@app.get(
-    "/experiments",
-    response_model=List[ExperimentSummary],
-    tags=["Results"],
-    summary="List available experiments",
-)
-def get_experiments():
-    """"""
-    Return the experiments available in the Results directory.
-    """"""
-    return {"experiments": []}
-
-@app.post(
-    "/simulation/run",
-    response_model=SimulationCreatedResponse,
-    tags=["Simulation"],
-    summary="Launch a Digital Twin simulation",
-)
-def run_simulation(request: SimulationRequest):
-    return {
-        "experiment_id": "SIMULATION_NOT_CONNECTED",
-        "status": SimulationStatus.pending,
-    }
-
-"""
-"""
-@app.get(
-    "/simulation/{simulation_id}/status",
-    response_model=SimulationStatusResponse,
-    tags=["Simulation"],
-    summary="Get simulation status",
-)
-def get_simulation_status(experiment_id: str):
-    """"""
-    Return the status and progress of a background simulation.
-    """
-"""
-    return {
-        "experiment_id": experiment_id,
-        "status": SimulationStatus.pending,
-        "current_experiment": None,
-        "total_experiments": None,
-        "progress_percentage": None,
-        "start_time": None,
-        "error": None,
-    }
-
-
-@app.get("/results/prosumers")
-def read_prosumer_results():
-    try:
-        return get_prosumer_kpis()
-    except Exception as error:
-        raise HTTPException(status_code=500, detail=str(error)) from error
-
-
-@app.get("/experiments")
-def read_default_experiments():
-    try:
-        return get_experiments()
-    except FileNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-
-
-@app.get("/experiments/{experiment_id}/kpis/community")
-def read_default_community_kpis(experiment_id: str):
-    try:
-        return get_experiment_community_kpis("Original_Experiment", experiment_id)
-    except (ValueError, FileNotFoundError) as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-
-
-@app.get("/experiments/{experiment_id}/kpis/prosumers")
-def read_default_prosumer_kpis(experiment_id: str):
-    try:
-        return get_experiment_prosumer_kpis("Original_Experiment", experiment_id)
-    except (ValueError, FileNotFoundError) as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-
-"""
-
-@app.get("/simulations/{simulation_id}/experiments")
-def get_simulation_experiments_endpoint(simulation_id: str):
-    try:
-        return get_experiments(simulation_id)
-    except FileNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-
-
-@app.get("/simulations/{simulation_id}/experiments/{experiment_id}/kpis/community")
-def get_simulation_community_kpis_endpoint(simulation_id: str, experiment_id: str):
-    try:
-        return get_experiment_community_kpis(simulation_id, experiment_id)
-    except FileNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-
-
-@app.get("/simulations/{simulation_id}/experiments/{experiment_id}/kpis/prosumers")
-def get_simulation_prosumer_kpis_endpoint(simulation_id: str, experiment_id: str):
-    try:
-        return get_experiment_prosumer_kpis(simulation_id, experiment_id)
-    except FileNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-
-"""
-@app.get(
-    "/experiments/{experiment_id}/kpis/community",
-    response_model=List[BaselineCommunityKPI],
-    tags=["Results"],
-    summary="Get community KPIs for an experiment",
-)
-def get_community_kpis(experiment_id: str):
-    """ """
-Returns the main community-level results of a completed Digital Twin simulation.
-
-Community KPIs include:
-
-- Community total saved in €
-- Avoided annual emissions (kg CO2 eq)
-- Community Self-Sufficiency
-- Community Grid Dependency
-- Fairness index
-- Self-sufficiency difference between prosumers
-- Community Self-Consumption
-- Community total final bill in €
-- Baseline poverty help
-- Enviromental impact
-- TOTAL carbon payback time in years
-    """
-"""
-    try:
-        return get_community_kpis(experiment_id)
-
-    except FileNotFoundError as error:
-        raise HTTPException(
-            status_code=404,
-            detail=str(error),
+        return get_experiment_prosumer_kpis(
+            simulation_id,
+            experiment_id,
+            user_id=current_user["id"],
         )
-
-    except LookupError as error:
-        raise HTTPException(
-            status_code=404,
-            detail=str(error),
-        )
-
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
     except ValueError as error:
-        raise HTTPException(
-            status_code=400,
-            detail=str(error),
-        )
-
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error recuperant els KPI de comunitat: {str(error)}",
-        )
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@app.get(
-    "/experiments/{experiment_id}/kpis/prosumer",
-    response_model=List[BaselineProsumerKPI],
-    tags=["Results"],
-    summary="Get prosumer KPIs for an experiment",
-)
-def get_prosumer_kpis(experiment_id: str):
-    """"""
-Returns the main prosumer-level results of a completed Digital Twin simulation.
-
-Prosumer KPIs include:
-
-- Self-Consumption Ratio
-- Self-Sufficiency Ratio
-- Grid Dependency
-- Net P2P Balance in KWh per simulated period
-- P2P Participation in KWh per simulated period
-- Shared energy in KWH (G2P-P2G) per simulated period
-- P2P trading index in deficit
-- P2P trading index in surplus
-- Total final bill in € per month
-- Saved by entering community € per month
-- Anual profit in %
-- Anual profit PV in %
-- Anual profit WT in %
-- Anual profit bateries in %
-- Payback time PV
-- Payback time WT
-- Payback time BATT
-- Bill reduction in %
-- EC gain appropiation
-- EC savings appropiation
-- Contribution into EC investment
-- Avoided anual emissions (Kg CO2 eq)
-- Enviromental impact
-- Upfront carbon debt (Kg CO2 eq)
-- TOTAL carbon payback time in years
-- PV carbon payback time in years
-- WT carbon payback time in years
-- BATT carbon payback time in years
-    """"""
-    return {
-        "experiment_id": experiment_id,
-        "results": []
-    }
-"""
 @app.get(
     "/experiments/{experiment_id}/plots/{category}",
     response_model=PlotListResponse,
@@ -785,12 +554,12 @@ def list_plots(
     experiment_id: str,
     category: PlotCategory,
 ) -> PlotListResponse:
-
     return {
         "experiment_id": experiment_id,
         "category": category,
         "filenames": [],
     }
+
 
 @app.get(
     "/experiments/{experiment_id}/plots/{category}/{filename}",
@@ -803,7 +572,6 @@ def get_plot_image(
     category: PlotCategory,
     filename: str,
 ) -> FileResponse:
-
     return FileResponse(
         path=f"results/{experiment_id}/plots/{category.value}/{filename}",
         media_type="image/png",

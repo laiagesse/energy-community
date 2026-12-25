@@ -35,7 +35,7 @@ def _format_kpi_dict(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {key: {"value": _to_json_number(val)} for key, val in raw.items()}
 
 
-def list_simulations() -> dict:
+def list_simulations(user_id: str) -> dict:
     init_db()
     with get_connection() as conn:
         rows = conn.execute(
@@ -44,9 +44,10 @@ def list_simulations() -> dict:
                    scenarios_count, status, progress_percentage,
                    current_experiment, total_experiments, error_message
             FROM simulations
-            WHERE status = 'completed'
+            WHERE status = 'completed' AND user_id = ?
             ORDER BY created_at DESC
-            """
+            """,
+            (user_id,),
         ).fetchall()
 
     items = [
@@ -67,7 +68,7 @@ def list_simulations() -> dict:
     }
 
 
-def get_experiments(simulation_id: str | None = None) -> dict:
+def get_experiments(simulation_id: str | None = None, user_id: str | None = None) -> dict:
     if not simulation_id:
         return {
             "simulation_id": None,
@@ -75,11 +76,14 @@ def get_experiments(simulation_id: str | None = None) -> dict:
             "message": "No hi ha cap simulació seleccionada.",
         }
 
+    if not user_id:
+        raise ValueError("user_id is required.")
+
     init_db()
     with get_connection() as conn:
         sim = conn.execute(
-            "SELECT * FROM simulations WHERE id = ?",
-            (simulation_id,),
+            "SELECT * FROM simulations WHERE id = ? AND user_id = ?",
+            (simulation_id, user_id),
         ).fetchone()
         if sim is None:
             raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
@@ -153,12 +157,16 @@ def get_experiments(simulation_id: str | None = None) -> dict:
     }
 
 
-def get_experiment_community_kpis(simulation_id: str, experiment_id: str) -> dict:
+def get_experiment_community_kpis(
+    simulation_id: str,
+    experiment_id: str,
+    user_id: str,
+) -> dict:
     init_db()
     with get_connection() as conn:
         sim = conn.execute(
-            "SELECT period_type FROM simulations WHERE id = ?",
-            (simulation_id,),
+            "SELECT period_type FROM simulations WHERE id = ? AND user_id = ?",
+            (simulation_id, user_id),
         ).fetchone()
         if sim is None:
             raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
@@ -199,12 +207,16 @@ def get_experiment_community_kpis(simulation_id: str, experiment_id: str) -> dic
     }
 
 
-def get_experiment_prosumer_kpis(simulation_id: str, experiment_id: str) -> dict:
+def get_experiment_prosumer_kpis(
+    simulation_id: str,
+    experiment_id: str,
+    user_id: str,
+) -> dict:
     init_db()
     with get_connection() as conn:
         sim = conn.execute(
-            "SELECT period_type FROM simulations WHERE id = ?",
-            (simulation_id,),
+            "SELECT period_type FROM simulations WHERE id = ? AND user_id = ?",
+            (simulation_id, user_id),
         ).fetchone()
         if sim is None:
             raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
@@ -253,14 +265,14 @@ def get_experiment_prosumer_kpis(simulation_id: str, experiment_id: str) -> dict
     }
 
 
-def delete_simulation(simulation_id: str) -> None:
+def delete_simulation(simulation_id: str, user_id: str) -> None:
     if not simulation_id or simulation_id.startswith("."):
         raise ValueError(f"Identificador de simulació no vàlid: {simulation_id}")
     init_db()
     with get_connection() as conn:
         cursor = conn.execute(
-            "DELETE FROM simulations WHERE id = ?",
-            (simulation_id,),
+            "DELETE FROM simulations WHERE id = ? AND user_id = ?",
+            (simulation_id, user_id),
         )
         if cursor.rowcount == 0:
             raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")

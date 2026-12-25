@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import SiteLayout from "./components/SiteLayout";
 import DataStartPage from "./pages/DataStartPage";
 import CommunityPage from "./pages/CommunityPage";
@@ -15,6 +15,16 @@ import HomePage from "./pages/HomePage";
 import { WizardProvider } from "./context/WizardContext";
 import SimulationsResultsPage from "./pages/SimulationsResultsPage";
 import SimulationProgressPage from "./pages/SimulationProgressPage";
+import { useState } from "react";
+import LoginPage from "./pages/LoginPage";
+
+function RequireAuth({ user }) {
+  const location = useLocation();
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+  return <Outlet />;
+}
 
 function Placeholder({ title }) {
   return <div className="page-width placeholder">
@@ -24,25 +34,44 @@ function Placeholder({ title }) {
 }
 
 export default function App() {
-  return <WizardProvider><Routes><Route element={<SiteLayout />}>
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem("auth_user");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const handleLogout = () => {
+    localStorage.removeItem("auth_token");
+    localStorage.removeItem("auth_user");
+    setUser(null);
+  };
+
+  return <WizardProvider><Routes><Route element={<SiteLayout user={user} onLogout={handleLogout} />}>
     <Route path="/" element={<HomePage />} />
-    <Route path="/configure/data" element={<DataStartPage />} />
-    <Route path="/configure/community" element={<CommunityPage/>} />
-    <Route path="/configure/prosumers" element={<ProsumersPage/>}/>
-    <Route path="/configure/prosumers/new" element={<ProsumerFormPage/>}/>
-    <Route path="/configure/prosumers/:id" element={<ProsumerFormPage/>}/>
-    <Route path="/configure/alternatives" element={<AlternativesPage/>} />
-    <Route path="/configure/review" element={<ReviewPage/>} />
-    <Route path="/simulation/:simulationId" element={<SimulationProgressPage />} />
-    <Route path="/results" element={<SimulationsResultsPage/>} />
-    <Route path="/results/compare-simulations" element={<CompareSimulationsPage />} />
-    <Route path="/results/community" element={<CommunityResultsPage />} />
-    <Route path="/results/prosumers" element={<ProsumerResultsPage />} />
-    <Route path="/results/prosumer-detail" element={<ProsumerDetailResultsPage />} />
-    <Route path="/results/compare" element={<CompareResultsPage />} />
+    <Route path="/login" element={<LoginPage onLoginSuccess={setUser} />} />
     <Route path="/how-it-works" element={<Placeholder title="How It Works" />} />
     <Route path="/examples" element={<Placeholder title="Examples" />} />
     <Route path="/contact" element={<Placeholder title="Contact" />} />
+    
+    <Route element={<RequireAuth user={user} />}>
+      <Route path="/configure/data" element={<DataStartPage />} />
+      <Route path="/configure/community" element={<CommunityPage/>} />
+      <Route path="/configure/prosumers" element={<ProsumersPage/>}/>
+      <Route path="/configure/prosumers/new" element={<ProsumerFormPage/>}/>
+      <Route path="/configure/prosumers/:id" element={<ProsumerFormPage/>}/>
+      <Route path="/configure/alternatives" element={<AlternativesPage/>} />
+      <Route path="/configure/review" element={<ReviewPage/>} />
+      <Route path="/simulation/:simulationId" element={<SimulationProgressPage />} />
+      <Route path="/results" element={<SimulationsResultsPage/>} />
+      <Route path="/results/compare-simulations" element={<CompareSimulationsPage />} />
+      <Route path="/results/community" element={<CommunityResultsPage />} />
+      <Route path="/results/prosumers" element={<ProsumerResultsPage />} />
+      <Route path="/results/prosumer-detail" element={<ProsumerDetailResultsPage />} />
+      <Route path="/results/compare" element={<CompareResultsPage />} />
+    </Route>
     <Route path="*" element={<Navigate to="/" replace />} />
   </Route></Routes></WizardProvider>;
 }

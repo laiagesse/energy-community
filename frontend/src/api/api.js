@@ -1,7 +1,16 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 async function request(endpoint, options = {}) {
-  const response = await fetch(`${API_URL}${endpoint}`, options);
+  const token = localStorage.getItem("auth_token");
+  const headers = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {}),
+  };
+
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    headers,
+  });
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -15,19 +24,30 @@ async function request(endpoint, options = {}) {
   return response.json();
 }
 
+async function postJson(endpoint, payload) {
+  return request(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 async function postForm(endpoint, body) {
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  return request(endpoint, {
     method: "POST",
     body,
   });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.detail || `Request failed (${response.status})`);
-  }
-  return response.json();
 }
 
 export const api = {
+  register(name, email, password) {
+    return postJson("/auth/register", { name, email, password });
+  },
+
+  login(email, password) {
+    return postJson("/auth/login", { email, password });
+  },
+
   getSimulations() {
     return request("/simulations");
   },

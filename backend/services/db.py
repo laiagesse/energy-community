@@ -146,7 +146,7 @@ def init_db() -> None:
 
             CREATE TABLE IF NOT EXISTS simulations (
                 id TEXT PRIMARY KEY,
-                user_id TEXT NULL,
+                user_id TEXT NOT NULL,
                 name TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
@@ -161,7 +161,7 @@ def init_db() -> None:
                 period_type TEXT NOT NULL DEFAULT 'month',
                 config_json TEXT NOT NULL,
                 doe_json TEXT,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS experiment_community_results (
@@ -218,8 +218,11 @@ def create_simulation(
     created_at: str,
     config: dict[str, Any],
     prosumers_count: int,
-    user_id: str | None = None,
+    user_id: str,
 ) -> None:
+    if not user_id or not user_id.strip():
+        raise ValueError("user_id is required to create a simulation.")
+
     with get_connection() as conn:
         conn.execute(
             """
@@ -230,7 +233,7 @@ def create_simulation(
             """,
             (
                 simulation_id,
-                user_id,
+                user_id.strip(),
                 name,
                 created_at,
                 created_at,
@@ -543,6 +546,22 @@ def authenticate_user(email: str, password: str) -> dict[str, Any] | None:
     if row is None or not _verify_password(password, row["password_hash"]):
         return None
 
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "email": row["email"],
+        "created_at": row["created_at"],
+    }
+
+def get_user_by_id(user_id: str) -> dict[str, Any] | None:
+    init_db()
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT id, name, email, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    if row is None:
+        return None
     return {
         "id": row["id"],
         "name": row["name"],
