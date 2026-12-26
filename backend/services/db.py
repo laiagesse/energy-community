@@ -1,14 +1,14 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import secrets
 import sqlite3
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-import hashlib
-import hmac
-import secrets
-import uuid
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = PROJECT_ROOT / "data" / "app.db"
@@ -73,49 +73,22 @@ PROSUMER_KPI_KEYS = {
     "BATT carbon payback time": "batteryPayback",
 }
 
-# Magnituds intermèdies sumables mes a mes (22 de sum_analysis + emissions del període)
 ADDITIVE_INTERMEDIATES = (
-    "E_total",
-    "own_consump",
-    "batt_discharge",
-    "batt_charge",
-    "P2G",
-    "G2P",
-    "P2P_received",
-    "P2P_given",
-    "net_final_bill",
-    "saved_money",
-    "profit_due_to_P2P",
-    "PV_profit",
-    "WT_profit",
-    "bat_profit",
-    "battery_disch_own_consump",
-    "battery_disch_P2P",
-    "battery_charge_own_generation",
-    "battery_charge_grid",
-    "hypothetical_consumption_cost",
-    "generation_PV",
-    "generation_WT",
-    "total_load",
-    "energy_surplus",
-    "energy_deficit",
-    "period_hardware_emissions",
-    "period_previous_emissions",
-    "period_current_grid_emissions",
-    "period_total_emissions",
+    "E_total", "own_consump", "batt_discharge", "batt_charge",
+    "P2G", "G2P", "P2P_received", "P2P_given", "net_final_bill",
+    "saved_money", "profit_due_to_P2P", "PV_profit", "WT_profit",
+    "bat_profit", "battery_disch_own_consump", "battery_disch_P2P",
+    "battery_charge_own_generation", "battery_charge_grid",
+    "hypothetical_consumption_cost", "generation_PV", "generation_WT",
+    "total_load", "energy_surplus", "energy_deficit",
+    "period_hardware_emissions", "period_previous_emissions",
+    "period_current_grid_emissions", "period_total_emissions",
     "period_carbon_savings",
 )
 
-# Magnituds fixes d'inversió i deute de carboni (no se sumen entre mesos)
 FIXED_INTERMEDIATES = (
-    "invested_pv",
-    "invested_wt",
-    "invested_bat",
-    "total_invested",
-    "envi_upfront_PV",
-    "envi_upfront_WT",
-    "envi_upfront_BATT",
-    "total_upfront",
+    "invested_pv", "invested_wt", "invested_bat", "total_invested",
+    "envi_upfront_PV", "envi_upfront_WT", "envi_upfront_BATT", "total_upfront",
 )
 
 
@@ -160,7 +133,6 @@ def init_db() -> None:
                 scenarios_count INTEGER,
                 period_type TEXT NOT NULL DEFAULT 'month',
                 config_json TEXT NOT NULL,
-                doe_json TEXT,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
 
@@ -172,7 +144,6 @@ def init_db() -> None:
                 p2p_method TEXT NOT NULL,
                 period TEXT NOT NULL,
                 is_annual INTEGER NOT NULL DEFAULT 0,
-                factors_json TEXT NOT NULL,
                 kpis_json TEXT NOT NULL,
                 intermediates_json TEXT NOT NULL,
                 UNIQUE(simulation_id, p2p_method, period),
@@ -198,7 +169,7 @@ def init_db() -> None:
 
 
 def mark_orphaned_simulations_failed() -> None:
-    """Si el servidor es reinicia amb simulacions en marxa, evita deixar-les penjades."""
+    """Marca com a failed les simulacions que han quedat penjades en reiniciar el servidor."""
     with get_connection() as conn:
         conn.execute(
             """
@@ -212,6 +183,73 @@ def mark_orphaned_simulations_failed() -> None:
         )
 
 
+# ============================================================
+# USERS
+# ============================================================
+def _hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), 100_000)
+    return f"{salt}${dk.hex()}"
+
+
+def _verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        salt, expected_hex = stored_hash.split("$", 1)
+    except ValueError:
+        return False
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), 100_000)
+    return hmac.compare_digest(dk.hex(), expected_hex)
+
+
+def create_user(name: str, email: str, password: str) -> dict[str, Any]:
+    init_db()
+    clean_email = email.strip().lower()
+    user_id = uuid.uuid4().hex
+    created_at = _now_iso()
+    password_hash = _hash_password(password)
+
+    with get_connection() as conn:
+        if conn.execute("SELECT id FROM users WHERE email = ?", (clean_email,)).fetchone():
+            raise ValueError("An account with this email already exists.")
+        conn.execute(
+            """
+            INSERT INTO users (id, email, name, password_hash, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (user_id, clean_email, name.strip(), password_hash, created_at),
+        )
+
+    return {"id": user_id, "name": name.strip(), "email": clean_email, "created_at": created_at}
+
+
+def authenticate_user(email: str, password: str) -> dict[str, Any] | None:
+    init_db()
+    clean_email = email.strip().lower()
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT id, name, email, password_hash, created_at FROM users WHERE email = ?",
+            (clean_email,),
+        ).fetchone()
+    if row is None or not _verify_password(password, row["password_hash"]):
+        return None
+    return {"id": row["id"], "name": row["name"], "email": row["email"], "created_at": row["created_at"]}
+
+
+def get_user_by_id(user_id: str) -> dict[str, Any] | None:
+    init_db()
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT id, name, email, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    return {"id": row["id"], "name": row["name"], "email": row["email"], "created_at": row["created_at"]}
+
+
+# ============================================================
+# SIMULATIONS CRUD
+# ============================================================
 def create_simulation(
     simulation_id: str,
     name: str,
@@ -222,7 +260,6 @@ def create_simulation(
 ) -> None:
     if not user_id or not user_id.strip():
         raise ValueError("user_id is required to create a simulation.")
-
     with get_connection() as conn:
         conn.execute(
             """
@@ -253,13 +290,53 @@ def update_simulation(simulation_id: str, **fields: Any) -> None:
         conn.execute(f"UPDATE simulations SET {columns} WHERE id = ?", values)
 
 
+def get_user_simulation(simulation_id: str, user_id: str) -> sqlite3.Row | None:
+    init_db()
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT * FROM simulations WHERE id = ? AND user_id = ?",
+            (simulation_id, user_id),
+        ).fetchone()
+
+
+def list_user_simulations(user_id: str) -> list[sqlite3.Row]:
+    """Retorna en una sola consulta les simulacions actives i completades de l'usuari."""
+    init_db()
+    with get_connection() as conn:
+        return conn.execute(
+            """
+            SELECT id, name, created_at, status, baseline_p2p, prosumers_count,
+                   scenarios_count, current_experiment, total_experiments,
+                   progress_percentage
+            FROM simulations
+            WHERE user_id = ? AND status IN ('pending', 'running', 'completed')
+            ORDER BY
+                CASE WHEN status IN ('pending', 'running') THEN 0 ELSE 1 END,
+                created_at DESC
+            """,
+            (user_id,),
+        ).fetchall()
+
+
+def delete_user_simulation(simulation_id: str, user_id: str) -> int:
+    init_db()
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM simulations WHERE id = ? AND user_id = ?",
+            (simulation_id, user_id),
+        )
+        return cursor.rowcount
+
+
+# ============================================================
+# EXPERIMENT RESULTS (READ / WRITE / ANNUAL AGGREGATION)
+# ============================================================
 def save_monthly_experiment_result(
     simulation_id: str,
     experiment_id: str,
     run_order: int,
     p2p_method: str,
     period: str,
-    factors: dict[str, Any],
     community_kpis_mean: dict[str, float | None],
     community_intermediates: dict[str, float],
     prosumer_kpis_mean: dict[str, dict[str, float | None]],
@@ -271,16 +348,11 @@ def save_monthly_experiment_result(
             """
             INSERT OR REPLACE INTO experiment_community_results (
                 simulation_id, experiment_id, run_order, p2p_method,
-                period, is_annual, factors_json, kpis_json, intermediates_json
-            ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
+                period, is_annual, kpis_json, intermediates_json
+            ) VALUES (?, ?, ?, ?, ?, 0, ?, ?)
             """,
             (
-                simulation_id,
-                experiment_id,
-                run_order,
-                p2p_method,
-                period_id,
-                json.dumps(factors, ensure_ascii=False),
+                simulation_id, experiment_id, run_order, p2p_method, period_id,
                 json.dumps(community_kpis_mean, ensure_ascii=False),
                 json.dumps(community_intermediates, ensure_ascii=False),
             ),
@@ -294,16 +366,50 @@ def save_monthly_experiment_result(
                 ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
                 """,
                 (
-                    simulation_id,
-                    experiment_id,
-                    run_order,
-                    p2p_method,
-                    period_id,
+                    simulation_id, experiment_id, run_order, p2p_method, period_id,
                     prosumer_id,
                     json.dumps(kpis, ensure_ascii=False),
                     json.dumps(prosumer_intermediates.get(prosumer_id, {}), ensure_ascii=False),
                 ),
             )
+
+
+def get_simulation_experiment_rows(simulation_id: str) -> list[sqlite3.Row]:
+    with get_connection() as conn:
+        return conn.execute(
+            """
+            SELECT experiment_id, run_order, p2p_method, period, is_annual
+            FROM experiment_community_results
+            WHERE simulation_id = ?
+            ORDER BY p2p_method, is_annual
+            """,
+            (simulation_id,),
+        ).fetchall()
+
+
+def get_community_kpi_rows(simulation_id: str, experiment_id: str) -> list[sqlite3.Row]:
+    with get_connection() as conn:
+        return conn.execute(
+            """
+            SELECT period, is_annual, kpis_json
+            FROM experiment_community_results
+            WHERE simulation_id = ? AND experiment_id = ?
+            """,
+            (simulation_id, experiment_id),
+        ).fetchall()
+
+
+def get_prosumer_kpi_rows(simulation_id: str, experiment_id: str) -> list[sqlite3.Row]:
+    with get_connection() as conn:
+        return conn.execute(
+            """
+            SELECT period, is_annual, prosumer_id, kpis_json
+            FROM experiment_prosumer_results
+            WHERE simulation_id = ? AND experiment_id = ?
+            ORDER BY prosumer_id
+            """,
+            (simulation_id, experiment_id),
+        ).fetchall()
 
 
 def _safe_div(num: float, den: float) -> float:
@@ -325,8 +431,7 @@ def compute_and_save_annual_results(simulation_id: str, p2p_method: str) -> bool
             (simulation_id, p2p_method),
         ).fetchall()
 
-        present_months = {row["period"] for row in comm_rows}
-        if not MONTH_IDS.issubset(present_months):
+        if not MONTH_IDS.issubset({row["period"] for row in comm_rows}):
             return False
 
         pros_rows = conn.execute(
@@ -338,9 +443,7 @@ def compute_and_save_annual_results(simulation_id: str, p2p_method: str) -> bool
         ).fetchall()
 
         experiment_id = comm_rows[0]["experiment_id"]
-        factors_json = comm_rows[0]["factors_json"]
 
-        # 1. Agregar magnituds intermèdies per prosumidor
         by_prosumer: dict[str, list[dict[str, float]]] = {}
         for row in pros_rows:
             by_prosumer.setdefault(row["prosumer_id"], []).append(
@@ -353,14 +456,11 @@ def compute_and_save_annual_results(simulation_id: str, p2p_method: str) -> bool
         annual_pros_inter: dict[str, dict[str, float]] = {}
         for pid in prosumer_ids:
             rows = by_prosumer[pid]
-            agg: dict[str, float] = {}
-            for key in ADDITIVE_INTERMEDIATES:
-                agg[key] = sum(float(r.get(key, 0.0)) for r in rows)
+            agg = {key: sum(float(r.get(key, 0.0)) for r in rows) for key in ADDITIVE_INTERMEDIATES}
             for key in FIXED_INTERMEDIATES:
                 agg[key] = float(rows[0].get(key, 0.0))
             annual_pros_inter[pid] = agg
 
-        # 2. Totals comunitaris necessaris per als índexs socials/relatius
         total_net_revenue = sum(-v["net_final_bill"] for v in annual_pros_inter.values())
         total_saved = sum(v["saved_money"] for v in annual_pros_inter.values())
         total_invested_all = sum(v["total_invested"] for v in annual_pros_inter.values())
@@ -413,11 +513,10 @@ def compute_and_save_annual_results(simulation_id: str, p2p_method: str) -> bool
                 ),
             }
 
-        # 3. Agregar comunitat i calcular KPIs anuals exactes
-        comm_inter: dict[str, float] = {}
-        for key in ADDITIVE_INTERMEDIATES + FIXED_INTERMEDIATES:
-            comm_inter[key] = sum(v.get(key, 0.0) for v in annual_pros_inter.values())
-
+        comm_inter = {
+            key: sum(v.get(key, 0.0) for v in annual_pros_inter.values())
+            for key in ADDITIVE_INTERMEDIATES + FIXED_INTERMEDIATES
+        }
         comm_profit_eur = comm_inter["PV_profit"] + comm_inter["WT_profit"] + comm_inter["bat_profit"]
         sum_xm_sq = sum(x * x for x in x_m_list)
         fairness = (1.0 / num_prosumers) * ((sum(x_m_list) ** 2) / sum_xm_sq) if sum_xm_sq != 0 else 0.0
@@ -447,14 +546,11 @@ def compute_and_save_annual_results(simulation_id: str, p2p_method: str) -> bool
             """
             INSERT OR REPLACE INTO experiment_community_results (
                 simulation_id, experiment_id, run_order, p2p_method,
-                period, is_annual, factors_json, kpis_json, intermediates_json
-            ) VALUES (?, ?, NULL, ?, 'annual', 1, ?, ?, ?)
+                period, is_annual, kpis_json, intermediates_json
+            ) VALUES (?, ?, NULL, ?, 'annual', 1, ?, ?)
             """,
             (
-                simulation_id,
-                experiment_id,
-                p2p_method,
-                factors_json,
+                simulation_id, experiment_id, p2p_method,
                 json.dumps(annual_comm_kpis, ensure_ascii=False),
                 json.dumps(comm_inter, ensure_ascii=False),
             ),
@@ -468,103 +564,9 @@ def compute_and_save_annual_results(simulation_id: str, p2p_method: str) -> bool
                 ) VALUES (?, ?, NULL, ?, 'annual', 1, ?, ?, ?)
                 """,
                 (
-                    simulation_id,
-                    experiment_id,
-                    p2p_method,
-                    pid,
+                    simulation_id, experiment_id, p2p_method, pid,
                     json.dumps(kpis, ensure_ascii=False),
                     json.dumps(annual_pros_inter[pid], ensure_ascii=False),
                 ),
             )
     return True
-
-def _hash_password(password: str) -> str:
-    salt = secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        bytes.fromhex(salt),
-        100_000,
-    )
-    return f"{salt}${dk.hex()}"
-
-
-def _verify_password(password: str, stored_hash: str) -> bool:
-    try:
-        salt, expected_hex = stored_hash.split("$", 1)
-    except ValueError:
-        return False
-    dk = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        bytes.fromhex(salt),
-        100_000,
-    )
-    return hmac.compare_digest(dk.hex(), expected_hex)
-
-
-def create_user(name: str, email: str, password: str) -> dict[str, Any]:
-    init_db()
-    clean_email = email.strip().lower()
-    user_id = uuid.uuid4().hex
-    created_at = _now_iso()
-    password_hash = _hash_password(password)
-
-    with get_connection() as conn:
-        existing = conn.execute(
-            "SELECT id FROM users WHERE email = ?",
-            (clean_email,),
-        ).fetchone()
-        if existing is not None:
-            raise ValueError("An account with this email already exists.")
-
-        conn.execute(
-            """
-            INSERT INTO users (id, email, name, password_hash, created_at)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (user_id, clean_email, name.strip(), password_hash, created_at),
-        )
-
-    return {
-        "id": user_id,
-        "name": name.strip(),
-        "email": clean_email,
-        "created_at": created_at,
-    }
-
-
-def authenticate_user(email: str, password: str) -> dict[str, Any] | None:
-    init_db()
-    clean_email = email.strip().lower()
-    with get_connection() as conn:
-        row = conn.execute(
-            "SELECT id, name, email, password_hash, created_at FROM users WHERE email = ?",
-            (clean_email,),
-        ).fetchone()
-
-    if row is None or not _verify_password(password, row["password_hash"]):
-        return None
-
-    return {
-        "id": row["id"],
-        "name": row["name"],
-        "email": row["email"],
-        "created_at": row["created_at"],
-    }
-
-def get_user_by_id(user_id: str) -> dict[str, Any] | None:
-    init_db()
-    with get_connection() as conn:
-        row = conn.execute(
-            "SELECT id, name, email, created_at FROM users WHERE id = ?",
-            (user_id,),
-        ).fetchone()
-    if row is None:
-        return None
-    return {
-        "id": row["id"],
-        "name": row["name"],
-        "email": row["email"],
-        "created_at": row["created_at"],
-    }

@@ -7,9 +7,8 @@ import time
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
@@ -28,75 +27,102 @@ from services.results_service import (
     list_simulations,
 )
 from services.wizard_simulation_service import (
-    SimulationBusyError,
     SimulationInputError,
     cancel_simulation,
     get_simulation_status,
-    list_active_simulations,
     start_simulation,
     validate_upload_name,
 )
 
+# ============================================================
+# APP CONFIGURATION
+# ============================================================
+OPENAPI_TAGS = [
+    {"name": "System", "description": "API health and status checks."},
+    {"name": "Auth", "description": "User registration, login, and bearer token authentication."},
+    {"name": "Simulation", "description": "Launch, monitor, list, cancel, and delete simulations."},
+    {"name": "Results", "description": "Query experiments and community/prosumer KPIs."},
+]
+
 app = FastAPI(
     title="Renewable Energy Community Digital Twin API",
-    description="""
-API documentation for the Stochastic Digital Twin of Renewable Energy Communities.
-
-This API defines the interface between the Digital Twin and the other components of the project.
-""",
-    version="1.0.0"
+    description=(
+        "REST API for the Stochastic Digital Twin of Renewable Energy Communities.\n\n"
+        "All simulation and result endpoints require a valid `Authorization: Bearer <token>` header."
+    ),
+    version="1.0.0",
+    openapi_tags=OPENAPI_TAGS,
 )
 
 init_db()
 mark_orphaned_simulations_failed()
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 AUTH_SECRET = os.getenv("AUTH_SECRET", "dev-secret-change-me-in-production")
+TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
 
 
+# ============================================================
+# AUTH HELPERS
+# ============================================================
 def _create_access_token(user_id: str) -> str:
-    payload = f"{user_id}:{int(time.time()) + 60 * 60 * 24 * 7}"  # 7 dies
-    sig = hmac.new(
-        AUTH_SECRET.encode("utf-8"),
-        payload.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
-    raw = f"{payload}:{sig}".encode("utf-8")
-    return base64.urlsafe_b64encode(raw).decode("utf-8")
+    payload = f"{user_id}:{int(time.time()) + TOKEN_TTL_SECONDS}"
+    sig = hmac.new(AUTH_SECRET.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return base64.urlsafe_b64encode(f"{payload}:{sig}".encode("utf-8")).decode("utf-8")
 
 
 def _verify_access_token(token: str) -> str | None:
     try:
-        raw = base64.urlsafe_b64decode(token.encode("utf-8")).decode("utf-8")
-        user_id, exp_str, sig = raw.split(":", 2)
+        user_id, exp_str, sig = base64.urlsafe_b64decode(token.encode("utf-8")).decode("utf-8").split(":", 2)
         if int(exp_str) < int(time.time()):
             return None
         payload = f"{user_id}:{exp_str}"
-        expected_sig = hmac.new(
-            AUTH_SECRET.encode("utf-8"),
-            payload.encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
-        if not hmac.compare_digest(sig, expected_sig):
-            return None
-        return user_id
+        expected_sig = hmac.new(AUTH_SECRET.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+        return user_id if hmac.compare_digest(sig, expected_sig) else None
     except Exception:
         return None
 
 
-def get_current_user(authorization: str | None = Header(default=None)) -> dict:
+def get_current_user(
+    authorization: str | None = Header(
+        default=None,
+        description="Bearer token returned by `/auth/login` or `/auth/register`.",
+    ),
+) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required.")
-
-    token = authorization.removeprefix("Bearer ").strip()
-    user_id = _verify_access_token(token)
+    user_id = _verify_access_token(authorization.removeprefix("Bearer ").strip())
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid or expired token.")
-
     user = get_user_by_id(user_id)
     if user is None:
         raise HTTPException(status_code=401, detail="User not found.")
-
     return user
+
+
+# ============================================================
+# ENUMS & SCHEMAS
+# ============================================================
+class SimulationStatus(str, Enum):
+    pending = "pending"
+    running = "running"
+    completed = "completed"
+    failed = "failed"
+
+
+class ErrorResponse(BaseModel):
+    detail: str
+
+
+class HealthStatus(BaseModel):
+    status: str = Field("ok", examples=["ok"])
 
 
 class RegisterRequest(BaseModel):
@@ -110,192 +136,25 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=128)
 
 
-@app.post("/auth/register", status_code=201, tags=["Auth"])
-def register_user(payload: RegisterRequest):
-    try:
-        user = create_user(payload.name, payload.email, payload.password)
-    except ValueError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
-
-    return {
-        "access_token": _create_access_token(user["id"]),
-        "token_type": "bearer",
-        "user": user,
-    }
+class UserResponse(BaseModel):
+    id: str
+    name: str
+    email: str
+    created_at: str
 
 
-@app.post("/auth/login", tags=["Auth"])
-def login_user(payload: LoginRequest):
-    user = authenticate_user(payload.email, payload.password)
-    if user is None:
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
-
-    return {
-        "access_token": _create_access_token(user["id"]),
-        "token_type": "bearer",
-        "user": user,
-    }
-
-
-# Allows the development frontend to call the backend from its own local port.
-# Restrict this list to the deployed frontend origin before production deployment.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-class DataSource(str, Enum):
-    default = "default"
-    custom = "custom"
-
-
-class Season(str, Enum):
-    winter = "Winter"
-    spring = "Spring"
-    summer = "Summer"
-    autumn = "Autumn"
-
-
-class P2PMethod(str, Enum):
-    market = "Market"
-    one_price = "One price"
-    social = "Social"
-    environmental = "Environmental"
-
-
-class SimulationStatus(str, Enum):
-    pending = "pending"
-    running = "running"
-    completed = "completed"
-    failed = "failed"
-    cancelled = "cancelled"
-
-
-class PlotCategory(str, Enum):
-    ci = "CI Plots"
-    pareto = "Pareto Plots"
-    sobol = "Sobol Plots"
-
-
-class DatasetFiles(BaseModel):
-    pv: str = Field(..., title="PV generation file", examples=["Photovoltaic_generation_data.csv"])
-    wind: str = Field(..., title="Wind generation file", examples=["Wind_generation_data.csv"])
-    buying_price: str = Field(..., title="Electricity buying price file", examples=["Spanish_Buying_price_ESIOS.csv"])
-    selling_price: str = Field(..., title="Electricity selling price file", examples=["Spanish_Selling_price_ESIOS.csv"])
-    consumptions: str = Field(..., title="Prosumer consumption file", examples=["Consumption.csv"])
-
-
-class DatasetConfiguration(BaseModel):
-    data_source: DataSource = Field(..., description="Default or custom dataset.", examples=["custom", "default"])
-    dataset_folder: Optional[str] = Field(None, title="Dataset folder", examples=["Datasets/Custom/MyCommunity"])
-    files: Optional[DatasetFiles] = Field(None, title="Dataset files")
-
-
-class CommunityParameters(BaseModel):
-    UIC_PV: float = Field(1000.0, gt=0)
-    UIC_WT: float = Field(2000.0, gt=0)
-    UIC_B: float = Field(800.0, gt=0)
-    UL_PV: float = Field(25.0, gt=0)
-    UL_WT: float = Field(30.0, gt=0)
-    UL_B: float = Field(10.0, gt=0)
-    pw_pv_pr: float = Field(0.0, ge=0)
-    pw_wt_pr: float = Field(1.5762, ge=0)
-    ic_pr: float = Field(0.0, ge=0)
-    BP_charging_allowed: float = Field(0.1677)
-
-
-class AdvancedParameters(BaseModel):
-    MCH: float = Field(0.15)
-    MDCH: float = Field(0.15)
-    PR: float = Field(1.0)
-    CO2_eq_upfront_PV: float = Field(1887.0)
-    CO2_eq_upfront_WT: float = Field(1235.0)
-    CO2_eq_upfront_batt: float = Field(55.0)
-    CO2_eq_emission_grid: float = Field(0.308)
-
-
-class Prosumer(BaseModel):
-    prosumer_id: str = Field(..., examples=["Prosumer_1"])
-    alpha: float = Field(0.2)
-    MPW_PV: float = Field(15.0)
-    MPW_WT: float = Field(15.0)
-    ME_B: float = Field(10.0)
-    pw_pv: float = Field(0.0)
-    pw_wt: float = Field(0.0)
-    ic_B: float = Field(0.0)
-    tariff: float = Field(3.0)
-
-
-class LevelDefinition(BaseModel):
-    level_id: int
-    reference_value: float
-    per_prosumer_values: Dict[str, float] = Field(default_factory=dict)
-
-
-class FactorConfig(BaseModel):
-    seasons: Optional[List[Season]] = None
-    p2p_methods: Optional[List[P2PMethod]] = None
-    tariff_variance_pct: Optional[float] = Field(default=None, ge=1, le=100)
-    consumption_variance_pct: Optional[float] = Field(default=None, ge=1, le=100)
-    battery: Optional[List[LevelDefinition]] = None
-    wt_installed: Optional[List[LevelDefinition]] = None
-    pv_installed: Optional[List[LevelDefinition]] = None
-
-
-class BaselineConfig(BaseModel):
-    season: Optional[Season] = None
-    p2p_method: Optional[P2PMethod] = None
-    tariff_variance_pct: Optional[float] = Field(default=None, ge=0, le=100)
-    consumption_variance_pct: Optional[float] = Field(default=None, ge=0, le=100)
-    battery_level_id: Optional[int] = None
-    wt_installed_level_id: Optional[int] = None
-    pv_installed_level_id: Optional[int] = None
-
-
-class DoEConfiguration(BaseModel):
-    enabled: bool = True
-    factors: FactorConfig
-    baseline: BaselineConfig = None
-
-
-class MonteCarloSettings(BaseModel):
-    num_iterations: int = Field(200, ge=1)
-    n_days: int = Field(31, ge=1, le=365)
-    sim_seed: int = 10
-
-
-class SimulationRequest(BaseModel):
-    dataset: DatasetConfiguration
-    community_parameters: CommunityParameters
-    advanced_parameters: Optional[AdvancedParameters] = None
-    prosumers: List[Prosumer] = Field(..., min_length=1, max_length=1000)
-    doe: DoEConfiguration
-    monte_carlo: MonteCarloSettings
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = Field("bearer", examples=["bearer"])
+    user: UserResponse
 
 
 class WizardSimulationRequest(BaseModel):
-    simulationName: str | None = None
+    simulationName: Optional[str] = None
     data: Dict[str, Any]
     community: Dict[str, Any]
     prosumers: List[Dict[str, Any]] = Field(..., min_length=1, max_length=1000)
     alternatives: Dict[str, Any]
-
-
-class HealthStatus(BaseModel):
-    status: str = Field("ok", examples=["ok"])
-
-
-class ExperimentSummary(BaseModel):
-    experiment_id: str
-
-
-class SimulationCreatedResponse(BaseModel):
-    experiment_id: str
-    status: SimulationStatus
 
 
 class WizardSimulationCreatedResponse(BaseModel):
@@ -305,81 +164,142 @@ class WizardSimulationCreatedResponse(BaseModel):
 
 class SimulationStatusResponse(BaseModel):
     simulation_id: str
+    name: Optional[str] = None
+    created_at: Optional[str] = None
     status: SimulationStatus
-    result_id: Optional[str] = None
     current_experiment: Optional[int] = None
     total_experiments: Optional[int] = None
-    progress_percentage: Optional[float] = None
+    prosumers_count: Optional[int] = None
+    progress_percentage: Optional[float] = Field(None, ge=0, le=100)
     start_time: Optional[str] = None
     error: Optional[str] = None
 
 
-class ExperimentKPI(BaseModel):
-    kpi: str
-    mean: float
-    ci: float
-    median: float
-    min: float
-    max: float
-    std: float
-    q1: float
-    q3: float
-    cv: float
-    ci_low: float
-    ci_high: float
+class SimulationItem(BaseModel):
+    id: str
+    name: str
+    created_at: str
+    status: SimulationStatus
+    baseline_p2p: Optional[str] = None
+    prosumers_count: Optional[int] = None
+    scenarios_count: Optional[int] = None
+    current_experiment: Optional[int] = None
+    total_experiments: Optional[int] = None
+    progress_percentage: Optional[float] = None
 
 
-class ExperimentProsumerKPI(ExperimentKPI):
-    prosumer: str
+class SimulationListResponse(BaseModel):
+    simulations: List[str]
+    items: List[SimulationItem]
 
 
-class BaselineCommunityKPI(BaseModel):
-    kpi: str
-    autumn: Optional[str] = None
-    spring: Optional[str] = None
-    summer: Optional[str] = None
-    winter: Optional[str] = None
+class PeriodOption(BaseModel):
+    id: str
+    label: str
+    derived: bool
 
 
-class BaselineProsumerKPI(BaseModel):
-    prosumer: str
-    kpi: str
-    autumn: Optional[str] = None
-    spring: Optional[str] = None
-    summer: Optional[str] = None
-    winter: Optional[str] = None
+class ExperimentItem(BaseModel):
+    id: str
+    name: str
+    is_baseline: bool
+    run_orders: Dict[str, int]
+    available_periods: List[PeriodOption]
+    period_type: str = "month"
 
 
-class PlotListResponse(BaseModel):
+class ExperimentsResponse(BaseModel):
+    simulation_id: Optional[str] = None
+    simulation_name: Optional[str] = None
+    created_at: Optional[str] = None
+    baseline_p2p: Optional[str] = None
+    experiments: List[ExperimentItem]
+    period_type: Optional[str] = "month"
+
+
+class KpiValue(BaseModel):
+    value: Optional[float] = None
+
+
+class CommunityPeriodKpis(BaseModel):
+    id: str
+    label: str
+    kpis: Dict[str, KpiValue]
+
+
+class CommunityKpisResponse(BaseModel):
+    simulation_id: str
     experiment_id: str
-    category: PlotCategory
-    filenames: List[str]
+    type: str = "community"
+    period_type: str
+    periods: List[CommunityPeriodKpis]
+
+
+class ProsumerPeriodKpis(BaseModel):
+    id: str
+    label: str
+    prosumers: Dict[str, Dict[str, KpiValue]]
+
+
+class ProsumerKpisResponse(BaseModel):
+    simulation_id: str
+    experiment_id: str
+    type: str = "prosumers"
+    period_type: str
+    periods: List[ProsumerPeriodKpis]
 
 
 # ============================================================
-# DOCUMENTED ENDPOINTS
+# SYSTEM & AUTH ENDPOINTS
 # ============================================================
-@app.get(
-    "/health",
-    tags=["System"],
-    summary="Check API health",
-    description="Checks whether the FastAPI service is running correctly.",
-    response_model=HealthStatus,
-)
+@app.get("/health", tags=["System"], summary="Check API health", response_model=HealthStatus)
 def health_check():
     return HealthStatus(status="ok")
 
 
 @app.post(
+    "/auth/register",
+    status_code=201,
+    tags=["Auth"],
+    summary="Register a new user account",
+    response_model=AuthResponse,
+    responses={409: {"model": ErrorResponse, "description": "Email already exists."}},
+)
+def register_user(payload: RegisterRequest):
+    try:
+        user = create_user(payload.name, payload.email, payload.password)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return {"access_token": _create_access_token(user["id"]), "token_type": "bearer", "user": user}
+
+
+@app.post(
+    "/auth/login",
+    tags=["Auth"],
+    summary="Log in with email and password",
+    response_model=AuthResponse,
+    responses={401: {"model": ErrorResponse, "description": "Invalid email or password."}},
+)
+def login_user(payload: LoginRequest):
+    user = authenticate_user(payload.email, payload.password)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    return {"access_token": _create_access_token(user["id"]), "token_type": "bearer", "user": user}
+
+
+# ============================================================
+# SIMULATION ENDPOINTS
+# ============================================================
+@app.post(
     "/simulation/run",
-    response_model=WizardSimulationCreatedResponse,
     status_code=202,
     tags=["Simulation"],
-    summary="Launch the community wizard simulation",
-    description=(
-        "Accepts a multipart form with a JSON 'configuration' field and optional CSV uploads. "
-        "The request is executed asynchronously by the existing Digital Twin engine."
-    ),
+    summary="Enqueue a community simulation",
+    response_model=WizardSimulationCreatedResponse,
+    responses={
+        401: {"model": ErrorResponse, "description": "Missing, invalid, or expired token."},
+        422: {"model": ErrorResponse, "description": "Invalid configuration JSON or CSV upload."},
+    },
 )
 async def launch_wizard_simulation(
     request: Request,
@@ -406,13 +326,7 @@ async def launch_wizard_simulation(
         upload_files[field_name] = value
 
     try:
-        simulation_id = start_simulation(
-            configuration,
-            upload_files,
-            user_id=current_user["id"],
-        )
-    except SimulationBusyError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+        simulation_id = start_simulation(configuration, upload_files, user_id=current_user["id"])
     except SimulationInputError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -420,13 +334,28 @@ async def launch_wizard_simulation(
 
 
 @app.get(
-    "/simulations/{simulation_id}/status",
-    response_model=SimulationStatusResponse,
+    "/simulations",
     tags=["Simulation"],
-    summary="Get community simulation status",
+    summary="List user simulations",
+    response_model=SimulationListResponse,
+    responses={401: {"model": ErrorResponse, "description": "Missing, invalid, or expired token."}},
+)
+def get_simulations(current_user: dict = Depends(get_current_user)):
+    return list_simulations(user_id=current_user["id"])
+
+
+@app.get(
+    "/simulations/{simulation_id}/status",
+    tags=["Simulation"],
+    summary="Get simulation status",
+    response_model=SimulationStatusResponse,
+    responses={
+        401: {"model": ErrorResponse, "description": "Missing, invalid, or expired token."},
+        404: {"model": ErrorResponse, "description": "Simulation not found."},
+    },
 )
 def read_wizard_simulation_status(
-    simulation_id: str,
+    simulation_id: str = Path(..., description="Unique identifier of the simulation."),
     current_user: dict = Depends(get_current_user),
 ):
     status = get_simulation_status(simulation_id, user_id=current_user["id"])
@@ -437,12 +366,17 @@ def read_wizard_simulation_status(
 
 @app.post(
     "/simulations/{simulation_id}/cancel",
-    response_model=SimulationStatusResponse,
     tags=["Simulation"],
-    summary="Cancel a running simulation",
+    summary="Cancel a queued or running simulation",
+    response_model=SimulationStatusResponse,
+    responses={
+        401: {"model": ErrorResponse, "description": "Missing, invalid, or expired token."},
+        404: {"model": ErrorResponse, "description": "Simulation not found."},
+        409: {"model": ErrorResponse, "description": "Simulation is not currently pending or running."},
+    },
 )
 def cancel_wizard_simulation(
-    simulation_id: str,
+    simulation_id: str = Path(..., description="Unique identifier of the simulation to cancel."),
     current_user: dict = Depends(get_current_user),
 ):
     try:
@@ -453,38 +387,20 @@ def cancel_wizard_simulation(
         raise HTTPException(status_code=409, detail=str(error)) from error
 
 
-@app.get("/simulations")
-def get_simulations(current_user: dict = Depends(get_current_user)):
-    try:
-        uid = current_user["id"]
-        active = list_active_simulations(user_id=uid)
-        active_ids = {item["id"] for item in active}
-
-        raw_completed = list_simulations(user_id=uid)
-        completed_items = (
-            raw_completed.get("items", [])
-            if isinstance(raw_completed, dict)
-            else raw_completed
-        )
-
-        completed = [
-            {"status": "completed", **item}
-            for item in completed_items
-            if item.get("id") not in active_ids
-        ]
-
-        items = [*active, *completed]
-        return {
-            "simulations": [item["id"] for item in items],
-            "items": items,
-        }
-    except FileNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-
-
-@app.delete("/simulations/{simulation_id}", status_code=204)
+@app.delete(
+    "/simulations/{simulation_id}",
+    status_code=204,
+    tags=["Simulation"],
+    summary="Delete a simulation",
+    responses={
+        204: {"description": "Simulation deleted successfully."},
+        400: {"model": ErrorResponse, "description": "Invalid simulation identifier."},
+        401: {"model": ErrorResponse, "description": "Missing, invalid, or expired token."},
+        404: {"model": ErrorResponse, "description": "Simulation not found."},
+    },
+)
 def remove_simulation(
-    simulation_id: str,
+    simulation_id: str = Path(..., description="Unique identifier of the simulation to delete."),
     current_user: dict = Depends(get_current_user),
 ):
     try:
@@ -495,85 +411,66 @@ def remove_simulation(
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@app.get("/simulations/{simulation_id}/experiments")
+# ============================================================
+# RESULTS ENDPOINTS
+# ============================================================
+@app.get(
+    "/simulations/{simulation_id}/experiments",
+    tags=["Results"],
+    summary="List experiments for a simulation",
+    response_model=ExperimentsResponse,
+    responses={
+        401: {"model": ErrorResponse, "description": "Missing, invalid, or expired token."},
+        404: {"model": ErrorResponse, "description": "Simulation not found."},
+    },
+)
 def read_simulation_experiments(
-    simulation_id: str,
+    simulation_id: str = Path(..., description="Unique identifier of the simulation."),
     current_user: dict = Depends(get_current_user),
 ):
     try:
         return get_experiments(simulation_id, user_id=current_user["id"])
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
-@app.get("/simulations/{simulation_id}/experiments/{experiment_id}/kpis/community")
+@app.get(
+    "/simulations/{simulation_id}/experiments/{experiment_id}/kpis/community",
+    tags=["Results"],
+    summary="Get community KPIs for an experiment",
+    response_model=CommunityKpisResponse,
+    responses={
+        401: {"model": ErrorResponse, "description": "Missing, invalid, or expired token."},
+        404: {"model": ErrorResponse, "description": "Simulation or experiment not found."},
+    },
+)
 def read_simulation_community_kpis(
-    simulation_id: str,
-    experiment_id: str,
+    simulation_id: str = Path(..., description="Unique identifier of the simulation."),
+    experiment_id: str = Path(..., description="Experiment identifier (e.g. `experiment_1`)."),
     current_user: dict = Depends(get_current_user),
 ):
     try:
-        return get_experiment_community_kpis(
-            simulation_id,
-            experiment_id,
-            user_id=current_user["id"],
-        )
-    except FileNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    except ValueError as error:
+        return get_experiment_community_kpis(simulation_id, experiment_id, user_id=current_user["id"])
+    except (FileNotFoundError, ValueError) as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@app.get("/simulations/{simulation_id}/experiments/{experiment_id}/kpis/prosumers")
+@app.get(
+    "/simulations/{simulation_id}/experiments/{experiment_id}/kpis/prosumers",
+    tags=["Results"],
+    summary="Get prosumer KPIs for an experiment",
+    response_model=ProsumerKpisResponse,
+    responses={
+        401: {"model": ErrorResponse, "description": "Missing, invalid, or expired token."},
+        404: {"model": ErrorResponse, "description": "Simulation or experiment not found."},
+    },
+)
 def read_simulation_prosumer_kpis(
-    simulation_id: str,
-    experiment_id: str,
+    simulation_id: str = Path(..., description="Unique identifier of the simulation."),
+    experiment_id: str = Path(..., description="Experiment identifier (e.g. `experiment_1`)."),
     current_user: dict = Depends(get_current_user),
 ):
     try:
-        return get_experiment_prosumer_kpis(
-            simulation_id,
-            experiment_id,
-            user_id=current_user["id"],
-        )
-    except FileNotFoundError as error:
+        return get_experiment_prosumer_kpis(simulation_id, experiment_id, user_id=current_user["id"])
+    except (FileNotFoundError, ValueError) as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-
-
-@app.get(
-    "/experiments/{experiment_id}/plots/{category}",
-    response_model=PlotListResponse,
-    tags=["Results"],
-    summary="List the image files available for a plot category",
-)
-def list_plots(
-    experiment_id: str,
-    category: PlotCategory,
-) -> PlotListResponse:
-    return {
-        "experiment_id": experiment_id,
-        "category": category,
-        "filenames": [],
-    }
-
-
-@app.get(
-    "/experiments/{experiment_id}/plots/{category}/{filename}",
-    response_class=FileResponse,
-    tags=["Results"],
-    summary="Return the specific plot image",
-)
-def get_plot_image(
-    experiment_id: str,
-    category: PlotCategory,
-    filename: str,
-) -> FileResponse:
-    return FileResponse(
-        path=f"results/{experiment_id}/plots/{category.value}/{filename}",
-        media_type="image/png",
-        filename=filename,
-    )

@@ -1,30 +1,34 @@
 from __future__ import annotations
 
+import calendar
 import itertools
-import json
 import logging
+import queue
 import re
 import threading
+import unicodedata
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from starlette.datastructures import UploadFile
 
 import numpy as np
 import pandas as pd
-import calendar
-import unicodedata
-import shutil
+from starlette.datastructures import UploadFile
+
 from services import db
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATASET = BACKEND_ROOT / "Datasets" / "Default"
 
-_jobs: dict[str, dict[str, Any]] = {}
-_jobs_lock = threading.Lock()
-_simulation_lock = threading.Lock()
 _logger = logging.getLogger(__name__)
+
+# Cua real FIFO i únic fil treballador en segon pla
+_simulation_queue: queue.Queue[dict[str, Any]] = queue.Queue()
+_worker_thread: threading.Thread | None = None
+_worker_lock = threading.Lock()
+_events_lock = threading.Lock()
+_cancel_events: dict[str, threading.Event] = {}
 
 MONTHS = (
     "january", "february", "march", "april", "may", "june",
@@ -36,13 +40,6 @@ P2P_METHODS = {
     "social": "Social",
     "environmental": "Environmental",
 }
-PROFILE_NAMES = (
-    "Working couple",
-    "Family with 3 children",
-    "Couple, 1 child and 2 grandparents",
-    "Single retiree",
-    "Retired couple",
-)
 CONSUMPTION_PROFILES = {
     "working_couple_2": "ConsumptionProsumer1.csv",
     "family_3_children_5": "ConsumptionProsumer2.csv",
@@ -52,25 +49,26 @@ CONSUMPTION_PROFILES = {
 }
 
 
-class SimulationBusyError(Exception):
-    pass
-
-
 class SimulationInputError(ValueError):
     pass
 
 
+# ============================================================
+# VALIDATION & INPUT PREPARATION
+# ============================================================
+def validate_upload_name(field_name: str, filename: str) -> None:
+    if not filename.lower().endswith(".csv"):
+        raise SimulationInputError(f"{field_name} must be a CSV file.")
+    if field_name not in ("solar_file", "wind_file") and not re.fullmatch(
+        r"prosumer_\d+_(consumption_file|purchase_file|selling_file)",
+        field_name,
+    ):
+        raise SimulationInputError(f"Unexpected uploaded file field '{field_name}'.")
+
+
 def _slugify_simulation_name(name: str) -> str:
     normalized = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
-    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", normalized).strip("-_").lower()
-    return slug[:48]
-
-
-def _write_progress_file(status: dict[str, Any]) -> None:
-    progress_path = BACKEND_ROOT / "Results" / "current_simulation_status.json"
-    progress_path.parent.mkdir(parents=True, exist_ok=True)
-    with progress_path.open("w", encoding="utf-8") as file:
-        json.dump(status, file)
+    return re.sub(r"[^a-zA-Z0-9_-]+", "-", normalized).strip("-_").lower()[:48]
 
 
 def _number(value: Any, label: str, minimum: float | None = None) -> float:
@@ -110,7 +108,6 @@ def _read_hourly_csv(file, label: str, unit: str, allow_negative=False) -> np.nd
 
     if dates.isna().any() or values.isna().any():
         raise SimulationInputError(f"{label} CSV contains invalid dates or numeric values.")
-
     if dates.dt.year.nunique() != 1:
         raise SimulationInputError(f"{label} CSV must belong to a single calendar year.")
 
@@ -150,8 +147,7 @@ def _align_series_year(series: np.ndarray, target_year: int) -> np.ndarray:
         insert_pos = int(np.where(feb28_mask)[0][-1]) + 1
         series = np.insert(series, insert_pos, feb28_rows, axis=0)
     elif not calendar.isleap(target_year) and len(series) == 8784:
-        keep_mask = ~((dates.month == 2) & (dates.day == 29))
-        series = series[keep_mask]
+        series = series[~((dates.month == 2) & (dates.day == 29))]
 
     aligned = series.copy()
     aligned[:, 0] = pd.date_range(
@@ -181,7 +177,6 @@ def _prepare_inputs(configuration: dict[str, Any], uploads: dict[str, Any]):
 
     raw_series: dict[str, np.ndarray] = {}
     custom_years: set[int] = set()
-
     data = configuration["data"]
 
     if data.get("source") == "custom":
@@ -195,19 +190,15 @@ def _prepare_inputs(configuration: dict[str, Any], uploads: dict[str, Any]):
     else:
         raise SimulationInputError("Select either the example or custom generation data source.")
 
-    raw_series["Solar"] = solar
-    raw_series["Wind"] = wind
-    raw_series["BP"] = buying
-    raw_series["SP"] = selling
+    raw_series.update({"Solar": solar, "Wind": wind, "BP": buying, "SP": selling})
 
-    prosumers = configuration["prosumers"]
     process_function = getattr(
         process_consumption_one_prosumer,
         "__wrapped__",
         process_consumption_one_prosumer,
     )
 
-    for index, prosumer in enumerate(prosumers):
+    for index, prosumer in enumerate(configuration["prosumers"]):
         prosumer_name = prosumer.get("id", index + 1)
         prefix = f"prosumer_{index}"
         consumption = prosumer["consumption"]
@@ -219,35 +210,26 @@ def _prepare_inputs(configuration: dict[str, Any], uploads: dict[str, Any]):
                 raise SimulationInputError(
                     f"Unsupported consumption profile '{profile_id}' for {prosumer_name}."
                 )
-            consumption_path = DEFAULT_DATASET / filename
-            profile = process_function(str(consumption_path))
-
+            profile = process_function(str(DEFAULT_DATASET / filename))
         elif consumption["source"] == "file":
             consumption_file = uploads.get(f"{prefix}_consumption_file")
             if consumption_file is None:
-                raise SimulationInputError(
-                    f"Missing consumption CSV for {prosumer_name}."
-                )
+                raise SimulationInputError(f"Missing consumption CSV for {prosumer_name}.")
             profile = _read_hourly_csv(consumption_file.file, "Consumption", "kWh")
             custom_years.add(int(pd.to_datetime(profile[0, 0]).year))
         else:
-            raise SimulationInputError(
-                f"Invalid consumption source for {prosumer_name}."
-            )
+            raise SimulationInputError(f"Invalid consumption source for {prosumer_name}.")
 
         raw_series[f"C{index + 1}"] = profile
 
         tariff = prosumer["tariff"]
-
         if tariff["type"] == "dynamic" and tariff["priceSource"] == "custom":
             purchase_file = uploads.get(f"{prefix}_purchase_file")
             selling_file = uploads.get(f"{prefix}_selling_file")
-
             if purchase_file is None or selling_file is None:
                 raise SimulationInputError(
                     f"Missing dynamic tariff price files for {prosumer_name}."
                 )
-
             buying_price = _read_hourly_csv(
                 purchase_file.file, "Buying price", "€/kWh", allow_negative=True
             )
@@ -256,7 +238,6 @@ def _prepare_inputs(configuration: dict[str, Any], uploads: dict[str, Any]):
             )
             custom_years.add(int(pd.to_datetime(buying_price[0, 0]).year))
             custom_years.add(int(pd.to_datetime(selling_price[0, 0]).year))
-
             raw_series[f"BP{index + 1}"] = buying_price
             raw_series[f"SP{index + 1}"] = selling_price
 
@@ -267,60 +248,38 @@ def _prepare_inputs(configuration: dict[str, Any], uploads: dict[str, Any]):
         )
 
     target_year = next(iter(custom_years), 2023)
-
-    master_data_map = {
+    return {
         key: split_into_months(_align_series_year(series, target_year))
         for key, series in raw_series.items()
     }
 
-    return master_data_map
 
-
-def _build_prosumer_matrix(prosumers):
+def _build_prosumer_matrix(prosumers: list[dict[str, Any]]) -> np.ndarray:
     ids = [str(prosumer.get("id", "")).strip() for prosumer in prosumers]
-    if any(not prosumer_id for prosumer_id in ids) or len(set(ids)) != len(ids):
+    if any(not pid for pid in ids) or len(set(ids)) != len(ids):
         raise SimulationInputError("Every prosumer must have a unique, non-empty ID.")
 
-    tariff_codes = {
-        "fixed": 1,
-        "time_of_use": 2,
-        "dynamic": 3,
-    }
-
+    tariff_codes = {"fixed": 1, "time_of_use": 2, "dynamic": 3}
     rows = []
+
     for prosumer in prosumers:
         tariff = prosumer.get("tariff") or {}
         tariff_type = tariff.get("type")
         if tariff_type not in tariff_codes:
-            raise SimulationInputError(
-                f"Invalid tariff type for {prosumer.get('id', 'prosumer')}."
-            )
+            raise SimulationInputError(f"Invalid tariff type for {prosumer.get('id', 'prosumer')}.")
 
-        fixed_buy = _number(
-            tariff.get("purchasePrice", 0),
-            f"{prosumer.get('id')} purchase price",
-            0,
-        )
-        fixed_sell = _number(
-            tariff.get("sellingPrice", 0),
-            f"{prosumer.get('id')} selling price",
-            0,
-        )
-
-        tou_buy = []
-        tou_sell = []
+        fixed_buy = _number(tariff.get("purchasePrice", 0), f"{prosumer.get('id')} purchase price", 0)
+        fixed_sell = _number(tariff.get("sellingPrice", 0), f"{prosumer.get('id')} selling price", 0)
 
         periods = tariff.get("periods") or {}
-
-        for period in ("offPeak", "midPeak", "peak"):
-            values = periods.get(period) or {}
-
-            tou_buy.append(
-                _number(values.get("purchasePrice", 0), f"{prosumer.get('id')} {period} purchase price", 0)
-            )
-            tou_sell.append(
-                _number(values.get("sellingPrice", 0), f"{prosumer.get('id')} {period} selling price", 0)
-            )
+        tou_buy = [
+            _number((periods.get(p) or {}).get("purchasePrice", 0), f"{prosumer.get('id')} {p} purchase price", 0)
+            for p in ("offPeak", "midPeak", "peak")
+        ]
+        tou_sell = [
+            _number((periods.get(p) or {}).get("sellingPrice", 0), f"{prosumer.get('id')} {p} selling price", 0)
+            for p in ("offPeak", "midPeak", "peak")
+        ]
 
         rows.append([
             _number(prosumer.get("alpha"), "Alpha", minimum=0),
@@ -349,7 +308,6 @@ def _build_community_parameters(community: dict[str, Any]) -> pd.DataFrame:
         "BP_charging_allowed", "CO2_eq_upfront_PV", "CO2_eq_upfront_WT",
         "CO2_eq_upfront_batt", "CO2_eq_emission_grid",
     ]
-
     values = [
         _number(community.get("pvCost"), "Solar PV investment cost", 0),
         _number(community.get("pvLife"), "Solar PV lifetime", 1),
@@ -367,47 +325,33 @@ def _build_community_parameters(community: dict[str, Any]) -> pd.DataFrame:
     return pd.DataFrame({"Value": values}, index=names)
 
 
-def _build_doe(configuration: dict[str, Any], prosumers: list[dict[str, Any]]):
+def _build_doe(configuration: dict[str, Any]) -> tuple[pd.DataFrame, str]:
     alternatives = configuration["alternatives"]
 
     selected_months = alternatives.get("selectedMonths")
     if not isinstance(selected_months, list) or not selected_months:
         raise SimulationInputError("Select at least one month.")
-    invalid_months = [month for month in selected_months if month not in MONTHS]
-    if invalid_months:
+    if any(month not in MONTHS for month in selected_months):
         raise SimulationInputError("One or more selected months are not supported.")
     months = [month for month in MONTHS if month in selected_months]
-    if not months:
-        raise SimulationInputError("Select at least one month to simulate.")
 
     selected_p2p = alternatives.get("selectedP2P")
     if not isinstance(selected_p2p, list):
         raise SimulationInputError("Selected P2P methods must be a list.")
-
-    invalid_p2p = [
-        method for method in selected_p2p
-        if method not in P2P_METHODS
-    ]
-    if invalid_p2p:
+    if any(method not in P2P_METHODS for method in selected_p2p):
         raise SimulationInputError("One or more P2P methods are not supported.")
 
     baseline_p2p = configuration["community"].get("p2pRule")
     if baseline_p2p not in P2P_METHODS:
-        raise SimulationInputError(
-            "The community P2P method is not valid."
-        )
+        raise SimulationInputError("The community P2P method is not valid.")
 
     p2p_values = list(dict.fromkeys(P2P_METHODS[method] for method in selected_p2p))
     baseline_p2p = P2P_METHODS[baseline_p2p]
     if baseline_p2p not in p2p_values:
         p2p_values.insert(0, baseline_p2p)
 
-    doe = pd.DataFrame(
-        itertools.product(months, p2p_values),
-        columns=["Month", "P2P Method"],
-    )
+    doe = pd.DataFrame(itertools.product(months, p2p_values), columns=["Month", "P2P Method"])
     doe.index.name = "Experiment_ID"
-
     return doe, baseline_p2p
 
 
@@ -415,12 +359,9 @@ def _validate_configuration(
     configuration: dict[str, Any],
     upload_files: dict[str, UploadFile],
 ) -> None:
-    data = configuration["data"]
-    data_source = data.get("source")
-
+    data_source = configuration["data"].get("source")
     if data_source not in ("example", "custom"):
         raise SimulationInputError("Select either the example or custom generation data source.")
-
     if data_source == "custom" and not {"solar_file", "wind_file"}.issubset(upload_files):
         raise SimulationInputError("Upload both solar and wind generation CSV files.")
 
@@ -432,42 +373,24 @@ def _validate_configuration(
         prosumer_name = prosumer.get("id", index + 1)
         prefix = f"prosumer_{index}"
 
-        consumption = prosumer.get("consumption", {})
-        consumption_source = consumption.get("source")
-
+        consumption_source = prosumer.get("consumption", {}).get("source")
         if consumption_source not in ("profile", "file"):
-            raise SimulationInputError(
-                f"Invalid consumption source for {prosumer_name}."
-            )
-
-        if consumption_source == "file":
-            consumption_file = f"{prefix}_consumption_file"
-            if consumption_file not in upload_files:
-                raise SimulationInputError(
-                    f"Upload a consumption CSV file for {prosumer_name}."
-                )
+            raise SimulationInputError(f"Invalid consumption source for {prosumer_name}.")
+        if consumption_source == "file" and f"{prefix}_consumption_file" not in upload_files:
+            raise SimulationInputError(f"Upload a consumption CSV file for {prosumer_name}.")
 
         tariff = prosumer.get("tariff", {})
-
         if tariff.get("type") == "dynamic":
             price_source = tariff.get("priceSource")
             if price_source not in ("example", "custom"):
+                raise SimulationInputError(f"Invalid dynamic tariff source for {prosumer_name}.")
+            if price_source == "custom" and not {
+                f"{prefix}_purchase_file",
+                f"{prefix}_selling_file",
+            }.issubset(upload_files):
                 raise SimulationInputError(
-                    f"Invalid dynamic tariff source for {prosumer_name}."
+                    f"Upload both dynamic tariff price files for {prosumer_name}."
                 )
-
-            if price_source == "custom":
-                required_files = {
-                    f"{prefix}_purchase_file",
-                    f"{prefix}_selling_file",
-                }
-                if not required_files.issubset(upload_files):
-                    raise SimulationInputError(
-                        f"Upload both dynamic tariff price files for {prosumer_name}."
-                    )
-
-
-_cancel_events: dict[str, threading.Event] = {}
 
 
 def _map_kpis(raw: dict[str, Any], key_map: dict[str, str]) -> dict[str, float | None]:
@@ -482,20 +405,33 @@ def _map_kpis(raw: dict[str, Any], key_map: dict[str, str]) -> dict[str, float |
     return mapped
 
 
+def _build_simulation_meta(configuration: dict[str, Any]) -> tuple[str, str, str]:
+    now = datetime.now().astimezone()
+    created_at = now.isoformat(timespec="seconds")
+    raw_name = str(configuration.get("simulationName") or "").strip()
+    name = raw_name or f"Simulation {now.strftime('%Y-%m-%d %H:%M')}"
+    slug = _slugify_simulation_name(raw_name)
+    short_uid = uuid.uuid4().hex[:6]
+    prefix = now.strftime("%Y-%m-%d_%H-%M-%S")
+    simulation_id = f"{prefix}_{slug}_{short_uid}" if slug else f"{prefix}_{short_uid}"
+    return simulation_id, name, created_at
+
+
+# ============================================================
+# BACKGROUND WORKER & FIFO QUEUE
+# ============================================================
 def _run_simulation(
     simulation_id: str,
-    name: str,
-    created_at: str,
+    user_id: str,
     doe: pd.DataFrame,
     baseline_p2p: str,
     prosumer_matrix: np.ndarray,
     community_parameters: pd.DataFrame,
     master_data_map: dict[str, Any],
     cancel_event: threading.Event,
-):
+) -> None:
     prosumers_count = int(prosumer_matrix.shape[1])
     scenarios_count = int(len(doe))
-
     unique_p2p = list(dict.fromkeys(str(v).strip() for v in doe["P2P Method"].tolist()))
     p2p_to_exp_id = {p2p: f"experiment_{idx}" for idx, p2p in enumerate(unique_p2p, start=1)}
 
@@ -514,7 +450,6 @@ def _run_simulation(
             total_experiments=scenarios_count,
             current_experiment=0,
             progress_percentage=0.0,
-            doe_json=doe.reset_index().to_json(orient="records"),
         )
 
         def _on_experiment_done(
@@ -528,16 +463,18 @@ def _run_simulation(
             current_experiment: int,
             total_experiments: int,
         ) -> None:
+            if cancel_event.is_set():
+                return
+
             comm_kpis = _map_kpis(comm_mean, db.COMMUNITY_KPI_KEYS)
             pros_kpis = {
                 pid: _map_kpis(kpis, db.PROSUMER_KPI_KEYS)
                 for pid, kpis in pros_mean.items()
             }
-            comm_inter: dict[str, float] = {}
-            for key in db.ADDITIVE_INTERMEDIATES + db.FIXED_INTERMEDIATES:
-                comm_inter[key] = sum(
-                    float(vals.get(key, 0.0)) for vals in intermediates_mean.values()
-                )
+            comm_inter = {
+                key: sum(float(vals.get(key, 0.0)) for vals in intermediates_mean.values())
+                for key in db.ADDITIVE_INTERMEDIATES + db.FIXED_INTERMEDIATES
+            }
 
             db.save_monthly_experiment_result(
                 simulation_id=simulation_id,
@@ -545,7 +482,6 @@ def _run_simulation(
                 run_order=run_order,
                 p2p_method=p2p_method,
                 period=period,
-                factors=factors,
                 community_kpis_mean=comm_kpis,
                 community_intermediates=comm_inter,
                 prosumer_kpis_mean=pros_kpis,
@@ -587,104 +523,111 @@ def _run_simulation(
         )
     except Exception as error:
         if cancel_event.is_set():
-            _logger.info("Community simulation %s was cancelled.", simulation_id)
-            db.update_simulation(simulation_id, status="cancelled", error_message=None)
+            _logger.info("Community simulation %s cancelled and deleted.", simulation_id)
+            db.delete_user_simulation(simulation_id, user_id)
         else:
             _logger.exception("Community simulation %s failed.", simulation_id)
             db.update_simulation(simulation_id, status="failed", error_message=str(error))
     finally:
-        with _jobs_lock:
+        with _events_lock:
             _cancel_events.pop(simulation_id, None)
-        _simulation_lock.release()
 
 
-def _build_simulation_meta(configuration: dict[str, Any]) -> tuple[str, str, str]:
-    now = datetime.now().astimezone()
-    created_at = now.isoformat(timespec="seconds")
-    raw_name = str(configuration.get("simulationName") or "").strip()
-    name = raw_name or f"Simulation {now.strftime('%Y-%m-%d %H:%M')}"
-    slug = _slugify_simulation_name(raw_name)
-    short_uid = uuid.uuid4().hex[:6]
+def _worker_loop() -> None:
+    while True:
+        job = _simulation_queue.get()
+        simulation_id = job["simulation_id"]
+        user_id = job["user_id"]
+        cancel_event: threading.Event = job["cancel_event"]
 
-    prefix = now.strftime("%Y-%m-%d_%H-%M-%S")
-    simulation_id = f"{prefix}_{slug}_{short_uid}" if slug else f"{prefix}_{short_uid}"
-    return simulation_id, name, created_at
+        try:
+            if cancel_event.is_set():
+                _logger.info("Skipping and deleting cancelled queued simulation %s.", simulation_id)
+                db.delete_user_simulation(simulation_id, user_id)
+                with _events_lock:
+                    _cancel_events.pop(simulation_id, None)
+                continue
+
+            _run_simulation(
+                simulation_id=simulation_id,
+                user_id=user_id,
+                doe=job["doe"],
+                baseline_p2p=job["baseline_p2p"],
+                prosumer_matrix=job["prosumer_matrix"],
+                community_parameters=job["community_parameters"],
+                master_data_map=job["master_data_map"],
+                cancel_event=cancel_event,
+            )
+        finally:
+            _simulation_queue.task_done()
 
 
+def _ensure_worker_started() -> None:
+    global _worker_thread
+    with _worker_lock:
+        if _worker_thread is None or not _worker_thread.is_alive():
+            _worker_thread = threading.Thread(
+                target=_worker_loop,
+                name="simulation-queue-worker",
+                daemon=True,
+            )
+            _worker_thread.start()
+
+
+# ============================================================
+# PUBLIC SERVICE API
+# ============================================================
 def start_simulation(
     configuration: dict[str, Any],
     upload_files: dict[str, Any],
     user_id: str,
 ) -> str:
-    if not _simulation_lock.acquire(blocking=False):
-        raise SimulationBusyError("Another community simulation is already running.")
-
     db.init_db()
+    _validate_configuration(configuration, upload_files)
+    master_data_map = _prepare_inputs(configuration, upload_files)
+    prosumer_matrix = _build_prosumer_matrix(configuration["prosumers"])
+    community_parameters = _build_community_parameters(configuration["community"])
+    doe, baseline_p2p = _build_doe(configuration)
+
     simulation_id, name, created_at = _build_simulation_meta(configuration)
     cancel_event = threading.Event()
-    prosumers_count = len(configuration.get("prosumers") or [])
 
-    with _jobs_lock:
+    db.create_simulation(
+        simulation_id=simulation_id,
+        name=name,
+        created_at=created_at,
+        config=configuration,
+        prosumers_count=int(prosumer_matrix.shape[1]),
+        user_id=user_id,
+    )
+    db.update_simulation(
+        simulation_id,
+        status="pending",
+        total_experiments=len(doe),
+        scenarios_count=len(doe),
+        baseline_p2p=baseline_p2p,
+    )
+
+    with _events_lock:
         _cancel_events[simulation_id] = cancel_event
 
-    try:
-        _validate_configuration(configuration, upload_files)
-        db.create_simulation(
-            simulation_id=simulation_id,
-            name=name,
-            created_at=created_at,
-            config=configuration,
-            prosumers_count=prosumers_count,
-            user_id=user_id,
-        )
-
-        master_data_map = _prepare_inputs(configuration, upload_files)
-        prosumer_matrix = _build_prosumer_matrix(configuration["prosumers"])
-        community_parameters = _build_community_parameters(configuration["community"])
-        doe, baseline_p2p = _build_doe(configuration, configuration["prosumers"])
-
-        db.update_simulation(
-            simulation_id,
-            status="running",
-            total_experiments=len(doe),
-            scenarios_count=len(doe),
-            baseline_p2p=baseline_p2p,
-            prosumers_count=int(prosumer_matrix.shape[1]),
-        )
-
-        worker = threading.Thread(
-            target=_run_simulation,
-            args=(
-                simulation_id,
-                name,
-                created_at,
-                doe,
-                baseline_p2p,
-                prosumer_matrix,
-                community_parameters,
-                master_data_map,
-                cancel_event,
-            ),
-            name=f"community-simulation-{simulation_id}",
-            daemon=True,
-        )
-        worker.start()
-    except Exception:
-        with _jobs_lock:
-            _cancel_events.pop(simulation_id, None)
-        _simulation_lock.release()
-        raise
+    _simulation_queue.put({
+        "simulation_id": simulation_id,
+        "user_id": user_id,
+        "doe": doe,
+        "baseline_p2p": baseline_p2p,
+        "prosumer_matrix": prosumer_matrix,
+        "community_parameters": community_parameters,
+        "master_data_map": master_data_map,
+        "cancel_event": cancel_event,
+    })
+    _ensure_worker_started()
 
     return simulation_id
 
 
 def get_simulation_status(simulation_id: str, user_id: str) -> dict[str, Any] | None:
-    db.init_db()
-    with db.get_connection() as conn:
-        row = conn.execute(
-            "SELECT * FROM simulations WHERE id = ? AND user_id = ?",
-            (simulation_id, user_id),
-        ).fetchone()
+    row = db.get_user_simulation(simulation_id, user_id)
     if row is None:
         return None
     return {
@@ -701,33 +644,6 @@ def get_simulation_status(simulation_id: str, user_id: str) -> dict[str, Any] | 
     }
 
 
-def list_active_simulations(user_id: str) -> list[dict[str, Any]]:
-    db.init_db()
-    with db.get_connection() as conn:
-        rows = conn.execute(
-            """
-            SELECT * FROM simulations
-            WHERE status IN ('pending', 'running') AND user_id = ?
-            ORDER BY created_at DESC
-            """,
-            (user_id,),
-        ).fetchall()
-    return [
-        {
-            "id": row["id"],
-            "name": row["name"],
-            "created_at": row["created_at"],
-            "status": row["status"],
-            "current_experiment": row["current_experiment"],
-            "total_experiments": row["total_experiments"],
-            "scenarios_count": row["scenarios_count"],
-            "prosumers_count": row["prosumers_count"],
-            "progress_percentage": row["progress_percentage"],
-        }
-        for row in rows
-    ]
-
-
 def cancel_simulation(simulation_id: str, user_id: str) -> dict[str, Any]:
     status = get_simulation_status(simulation_id, user_id)
     if status is None:
@@ -735,23 +651,12 @@ def cancel_simulation(simulation_id: str, user_id: str) -> dict[str, Any]:
     if status["status"] not in ("pending", "running"):
         raise ValueError(f"Simulation '{simulation_id}' is not currently running.")
 
-    with _jobs_lock:
+    with _events_lock:
         event = _cancel_events.get(simulation_id)
         if event is not None:
             event.set()
+        else:
+            # Si no hi ha esdeveniment actiu en memòria, s'esborra directament
+            db.delete_user_simulation(simulation_id, user_id)
 
-    db.update_simulation(simulation_id, status="cancelled", error_message=None)
-    return get_simulation_status(simulation_id, user_id) or status
-
-
-def validate_upload_name(field_name: str, filename: str) -> None:
-    if not filename.lower().endswith(".csv"):
-        raise SimulationInputError(f"{field_name} must be a CSV file.")
-
-    if field_name not in ("solar_file", "wind_file") and not re.fullmatch(
-        r"prosumer_\d+_(consumption_file|purchase_file|selling_file)",
-        field_name,
-    ):
-        raise SimulationInputError(
-            f"Unexpected uploaded file field '{field_name}'."
-        )
+    return status

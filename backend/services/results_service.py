@@ -4,7 +4,7 @@ import json
 import math
 from typing import Any
 
-from services.db import get_connection, init_db
+from services import db
 
 MONTH_ORDER = [
     "january", "february", "march", "april", "may", "june",
@@ -35,30 +35,21 @@ def _format_kpi_dict(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {key: {"value": _to_json_number(val)} for key, val in raw.items()}
 
 
-def list_simulations(user_id: str) -> dict:
-    init_db()
-    with get_connection() as conn:
-        rows = conn.execute(
-            """
-            SELECT id, name, created_at, baseline_p2p, prosumers_count,
-                   scenarios_count, status, progress_percentage,
-                   current_experiment, total_experiments, error_message
-            FROM simulations
-            WHERE status = 'completed' AND user_id = ?
-            ORDER BY created_at DESC
-            """,
-            (user_id,),
-        ).fetchall()
-
+def list_simulations(user_id: str) -> dict[str, Any]:
+    """Llista en una sola crida les simulacions actives i completades de l'usuari."""
+    rows = db.list_user_simulations(user_id)
     items = [
         {
             "id": row["id"],
             "name": row["name"],
             "created_at": row["created_at"],
+            "status": row["status"],
             "baseline_p2p": row["baseline_p2p"],
             "prosumers_count": row["prosumers_count"],
             "scenarios_count": row["scenarios_count"],
-            "status": row["status"],
+            "current_experiment": row["current_experiment"],
+            "total_experiments": row["total_experiments"],
+            "progress_percentage": row["progress_percentage"],
         }
         for row in rows
     ]
@@ -68,7 +59,7 @@ def list_simulations(user_id: str) -> dict:
     }
 
 
-def get_experiments(simulation_id: str | None = None, user_id: str | None = None) -> dict:
+def get_experiments(simulation_id: str | None, user_id: str) -> dict[str, Any]:
     if not simulation_id:
         return {
             "simulation_id": None,
@@ -76,38 +67,20 @@ def get_experiments(simulation_id: str | None = None, user_id: str | None = None
             "message": "No hi ha cap simulació seleccionada.",
         }
 
-    if not user_id:
-        raise ValueError("user_id is required.")
+    sim = db.get_user_simulation(simulation_id, user_id)
+    if sim is None:
+        raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
 
-    init_db()
-    with get_connection() as conn:
-        sim = conn.execute(
-            "SELECT * FROM simulations WHERE id = ? AND user_id = ?",
-            (simulation_id, user_id),
-        ).fetchone()
-        if sim is None:
-            raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
-
-        rows = conn.execute(
-            """
-            SELECT experiment_id, run_order, p2p_method, period, is_annual, factors_json
-            FROM experiment_community_results
-            WHERE simulation_id = ?
-            ORDER BY p2p_method, is_annual
-            """,
-            (simulation_id,),
-        ).fetchall()
-
+    rows = db.get_simulation_experiment_rows(simulation_id)
     grouped: dict[str, dict[str, Any]] = {}
+
     for row in rows:
         exp_id = row["experiment_id"]
         if exp_id not in grouped:
-            factors = json.loads(row["factors_json"]) if row["factors_json"] else {}
             grouped[exp_id] = {
                 "id": exp_id,
                 "name": str(row["p2p_method"]).strip(),
                 "p2p_method": str(row["p2p_method"]).strip(),
-                "factors": factors,
                 "run_orders": {},
                 "available_periods": [],
                 "period_type": sim["period_type"] or "month",
@@ -130,8 +103,8 @@ def get_experiments(simulation_id: str | None = None, user_id: str | None = None
 
     for exp in experiments:
         exp["available_periods"].sort(key=lambda item: item["_sort"])
-        for p in exp["available_periods"]:
-            p.pop("_sort", None)
+        for period in exp["available_periods"]:
+            period.pop("_sort", None)
         exp["is_baseline"] = exp["p2p_method"].lower() == baseline_p2p.lower()
 
     experiments.sort(key=lambda item: (not item["is_baseline"], item["name"]))
@@ -146,7 +119,6 @@ def get_experiments(simulation_id: str | None = None, user_id: str | None = None
                 "id": item["id"],
                 "name": item["name"],
                 "is_baseline": item["is_baseline"],
-                "factors": item["factors"],
                 "run_orders": item["run_orders"],
                 "available_periods": item["available_periods"],
                 "period_type": item["period_type"],
@@ -161,25 +133,12 @@ def get_experiment_community_kpis(
     simulation_id: str,
     experiment_id: str,
     user_id: str,
-) -> dict:
-    init_db()
-    with get_connection() as conn:
-        sim = conn.execute(
-            "SELECT period_type FROM simulations WHERE id = ? AND user_id = ?",
-            (simulation_id, user_id),
-        ).fetchone()
-        if sim is None:
-            raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
+) -> dict[str, Any]:
+    sim = db.get_user_simulation(simulation_id, user_id)
+    if sim is None:
+        raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
 
-        rows = conn.execute(
-            """
-            SELECT period, is_annual, kpis_json
-            FROM experiment_community_results
-            WHERE simulation_id = ? AND experiment_id = ?
-            """,
-            (simulation_id, experiment_id),
-        ).fetchall()
-
+    rows = db.get_community_kpi_rows(simulation_id, experiment_id)
     if not rows:
         raise ValueError(f"Experiment no trobat: {experiment_id}")
 
@@ -187,16 +146,14 @@ def get_experiment_community_kpis(
         rows,
         key=lambda r: _period_sort_key(r["period"], bool(r["is_annual"])),
     )
-
-    periods = []
-    for row in sorted_rows:
-        period_id = row["period"]
-        is_annual = bool(row["is_annual"])
-        periods.append({
-            "id": period_id,
-            "label": "Annual" if is_annual else period_id.capitalize(),
+    periods = [
+        {
+            "id": row["period"],
+            "label": "Annual" if row["is_annual"] else row["period"].capitalize(),
             "kpis": _format_kpi_dict(json.loads(row["kpis_json"])),
-        })
+        }
+        for row in sorted_rows
+    ]
 
     return {
         "simulation_id": simulation_id,
@@ -211,26 +168,12 @@ def get_experiment_prosumer_kpis(
     simulation_id: str,
     experiment_id: str,
     user_id: str,
-) -> dict:
-    init_db()
-    with get_connection() as conn:
-        sim = conn.execute(
-            "SELECT period_type FROM simulations WHERE id = ? AND user_id = ?",
-            (simulation_id, user_id),
-        ).fetchone()
-        if sim is None:
-            raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
+) -> dict[str, Any]:
+    sim = db.get_user_simulation(simulation_id, user_id)
+    if sim is None:
+        raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
 
-        rows = conn.execute(
-            """
-            SELECT period, is_annual, prosumer_id, kpis_json
-            FROM experiment_prosumer_results
-            WHERE simulation_id = ? AND experiment_id = ?
-            ORDER BY prosumer_id
-            """,
-            (simulation_id, experiment_id),
-        ).fetchall()
-
+    rows = db.get_prosumer_kpi_rows(simulation_id, experiment_id)
     if not rows:
         raise ValueError(f"Experiment no trobat: {experiment_id}")
 
@@ -253,8 +196,8 @@ def get_experiment_prosumer_kpis(
         by_period.values(),
         key=lambda p: _period_sort_key(p["id"], p["is_annual"]),
     )
-    for p in ordered_periods:
-        p.pop("is_annual", None)
+    for period in ordered_periods:
+        period.pop("is_annual", None)
 
     return {
         "simulation_id": simulation_id,
@@ -268,11 +211,5 @@ def get_experiment_prosumer_kpis(
 def delete_simulation(simulation_id: str, user_id: str) -> None:
     if not simulation_id or simulation_id.startswith("."):
         raise ValueError(f"Identificador de simulació no vàlid: {simulation_id}")
-    init_db()
-    with get_connection() as conn:
-        cursor = conn.execute(
-            "DELETE FROM simulations WHERE id = ? AND user_id = ?",
-            (simulation_id, user_id),
-        )
-        if cursor.rowcount == 0:
-            raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
+    if db.delete_user_simulation(simulation_id, user_id) == 0:
+        raise FileNotFoundError(f"No s'ha trobat la simulació: {simulation_id}")
