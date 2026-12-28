@@ -1320,8 +1320,9 @@ def compute_prosumer_kpis(prosumer_based_data, results_data, flow_P2P, time_base
     community['Baseline poverty help'] = saved_money.sum() / hypothetical_consumption_cost.mean() if hypothetical_consumption_cost.mean() != 0 else 0
     community['Avoided emissions (Kg CO2 eq)'] = period_previous_emissions.sum() - period_hardware_emissions.sum() - period_current_grid_emissions.sum()
     community['Enviromental impact'] = period_total_emissions.sum() / period_previous_emissions.sum() if period_previous_emissions.sum() != 0 else 0
+    community['Upfront carbon debt (Kg CO2 eq)'] = total_upfront.sum()
     community['TOTAL carbon payback time'] = total_upfront.sum() / period_carbon_savings.sum() if period_carbon_savings.sum() != 0 else 0
-
+    
     if not return_intermediates:
         return kpis, community, economic_kpis, social_kpis, enviromental_kpis, sum_analysis_data
 

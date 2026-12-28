@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
@@ -21,6 +22,7 @@ from services.db import (
 )
 from services.results_service import (
     delete_simulation,
+    export_simulation_excel,
     get_experiment_community_kpis,
     get_experiment_prosumer_kpis,
     get_experiments,
@@ -63,6 +65,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 AUTH_SECRET = os.getenv("AUTH_SECRET", "dev-secret-change-me-in-production")
@@ -414,6 +417,31 @@ def remove_simulation(
 # ============================================================
 # RESULTS ENDPOINTS
 # ============================================================
+@app.get(
+    "/simulations/{simulation_id}/export",
+    tags=["Results"],
+    summary="Export full simulation results as Excel (.xlsx)",
+    responses={
+        401: {"model": ErrorResponse, "description": "Missing, invalid, or expired token."},
+        404: {"model": ErrorResponse, "description": "Simulation not found."},
+    },
+)
+def export_simulation(
+    simulation_id: str = Path(..., description="Unique identifier of the simulation."),
+    current_user: dict = Depends(get_current_user),
+):
+    try:
+        excel_stream, filename = export_simulation_excel(simulation_id, user_id=current_user["id"])
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+    return StreamingResponse(
+        excel_stream,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @app.get(
     "/simulations/{simulation_id}/experiments",
     tags=["Results"],

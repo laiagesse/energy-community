@@ -35,6 +35,7 @@ COMMUNITY_KPI_KEYS = {
     "Baseline poverty help": "baselinePovertyHelp",
     "Avoided emissions (Kg CO2 eq)": "avoidedEmissions",
     "Enviromental impact": "environmentalImpact",
+    "Upfront carbon debt (Kg CO2 eq)": "carbonDebt",
     "TOTAL carbon payback time": "carbonPaybackTime",
 }
 
@@ -539,6 +540,7 @@ def compute_and_save_annual_results(simulation_id: str, p2p_method: str) -> bool
             "baselinePovertyHelp": _safe_div(comm_inter["saved_money"], mean_hyp_cost),
             "avoidedEmissions": comm_inter["period_previous_emissions"] - comm_inter["period_hardware_emissions"] - comm_inter["period_current_grid_emissions"],
             "environmentalImpact": _safe_div(comm_inter["period_total_emissions"], comm_inter["period_previous_emissions"]),
+            "carbonDebt": comm_inter["total_upfront"],
             "carbonPaybackTime": _safe_div(comm_inter["total_upfront"], comm_inter["period_carbon_savings"]),
         }
 

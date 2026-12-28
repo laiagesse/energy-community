@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   Clock,
+  Download,
   GitCompareArrows,
   Layers,
   LayoutGrid,
@@ -470,8 +471,6 @@ function SimulationCard({ item, selected, isCompared, onSelect, onToggleCompare,
   const isCompleted = item.status === "completed";
   const loading = isCompleted && (!summary || summary.status === "loading");
   const prosumersCount = summary?.prosumersCount ?? item.prosumersCount;
-  const scenariosCount =
-    summary?.status === "ready" ? summary.scenarios.length : item.scenariosCount;
 
   return (
     <article
@@ -635,8 +634,6 @@ function SimulationsChart({
       y: metricValue(item, yKey),
     }))
     .filter(point => point.x !== null && point.y !== null);
-
-  const missing = completedItems.length - points.length;
 
   const xAxis = xKey === "date"
     ? (() => {
@@ -927,6 +924,7 @@ export default function SimulationsResultsPage() {
   const [error, setError] = useState(null);
   const [summaries, setSummaries] = useState({});
   const [liveStatus, setLiveStatus] = useState(null);
+  const [exportingId, setExportingId] = useState(null);
 
   const [query, setQuery] = useState("");
   const [view, setView] = useState("cards");
@@ -1282,6 +1280,18 @@ export default function SimulationsResultsPage() {
     }
     const queryStr = params.toString();
     navigate(queryStr ? `/results/compare-simulations?${queryStr}` : "/results/compare-simulations");
+  };
+
+  const handleExportSimulation = async sim => {
+    if (!sim || exportingId) return;
+    try {
+      setExportingId(sim.id);
+      await api.downloadSimulationExcel(sim.id, sim.name);
+    } catch (err) {
+      setError(err.message || "Could not export simulation results.");
+    } finally {
+      setExportingId(null);
+    }
   };
 
   const handleConfirmAction = async () => {
@@ -1724,6 +1734,22 @@ export default function SimulationsResultsPage() {
                       View detailed results
                       <ArrowRight size={15} />
                     </Link>
+
+                    <button
+                      type="button"
+                      className="button-secondary"
+                      disabled={exportingId === selectedItem.id}
+                      onClick={() => handleExportSimulation(selectedItem)}
+                    >
+                      {exportingId === selectedItem.id ? (
+                        <Loader2 size={15} className="sim-spin" />
+                      ) : (
+                        <Download size={15} />
+                      )}
+                      {exportingId === selectedItem.id
+                        ? "Exporting..."
+                        : "Export full simulation (.xlsx)"}
+                    </button>
 
                     <button
                       type="button"

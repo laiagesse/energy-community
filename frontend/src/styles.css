@@ -9130,3 +9130,172 @@ Login
   outline: 2px solid rgba(104, 176, 123, .65);
   outline-offset: 2px;
 }
+
+/* ===== Energy: P2P exchange summary & Net grid balance ===== */
+.energy-balance-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1rem;
+  align-items: stretch;
+}
+
+.p2p-summary-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, 13.5rem);
+  gap: 1.25rem;
+  align-items: center;
+  margin-top: .75rem;
+}
+
+.p2p-summary-main {
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+  min-width: 0;
+}
+
+.p2p-summary-total {
+  display: flex;
+  align-items: baseline;
+  gap: .55rem;
+  flex-wrap: wrap;
+}
+
+.p2p-summary-label {
+  font-size: .75rem;
+  color: var(--color-text-muted);
+}
+
+.p2p-summary-total strong {
+  font-size: 1.25rem;
+  line-height: 1.1;
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.p2p-split-bar {
+  display: flex;
+  height: .5rem;
+  border-radius: 99rem;
+  overflow: hidden;
+  background: var(--color-border-soft);
+}
+
+.p2p-split-shared {
+  background: var(--color-series-p2p);
+  transition: width .25s ease;
+}
+
+.p2p-split-received {
+  background: color-mix(in srgb, var(--color-series-p2p) 38%, white);
+  transition: width .25s ease;
+}
+
+.p2p-summary-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1.25rem;
+  align-items: center;
+}
+
+.p2p-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  font-size: .75rem;
+  color: var(--color-text-muted);
+}
+
+.p2p-metric strong {
+  color: var(--color-text);
+  font-size: .8125rem;
+  font-weight: 600;
+}
+
+.p2p-dot {
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.p2p-dot.is-shared {
+  background: var(--color-series-p2p);
+}
+
+.p2p-dot.is-received {
+  background: color-mix(in srgb, var(--color-series-p2p) 38%, white);
+}
+
+.p2p-summary-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .25rem;
+  padding-left: 1.25rem;
+  border-left: .0625rem solid var(--color-border-soft);
+}
+
+.p2p-net-value {
+  font-size: 1.125rem;
+  line-height: 1.2;
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.energy-role-text {
+  font-size: .75rem;
+  line-height: 1.35;
+  color: #2b4c7e;
+}
+
+.energy-role-text strong {
+  font-weight: 600;
+  color: #2b4c7e;
+}
+
+.grid-balance-conclusion,
+.social-conclusion-section {
+  margin-top: auto;
+  padding-top: .75rem;
+}
+
+.grid-balance-conclusion hr,
+.social-conclusion-section hr {
+  border: 0;
+  border-top: .0625rem solid var(--color-border-soft);
+  margin: 0 0 .6rem;
+}
+
+/* ===== Social: Investment contribution & Community savings share ===== */
+.social-share-card .meter {
+  margin-top: .75rem;
+}
+
+.social-conclusion-text {
+  display: block;
+  font-size: .8125rem;
+  line-height: 1.4;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .energy-balance-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .p2p-summary-layout {
+    grid-template-columns: 1fr;
+    gap: .85rem;
+  }
+
+  .p2p-summary-side {
+    padding-left: 0;
+    padding-top: .75rem;
+    border-left: 0;
+    border-top: .0625rem solid var(--color-border-soft);
+  }
+}

@@ -164,12 +164,17 @@ export default function CommunityResultsPage() {
 
   const scrollTo = id => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
+  // KPIs visuals derivats (només es calculen al frontend)
   const ownResources = (kpis.selfSufficiency?.value ?? 0) * 100;
   const grid = (kpis.gridDependency?.value ?? 0) * 100;
   const p2p = Math.max(0, 100 - ownResources - grid);
   const totalLoad = kpis.totalLoad?.value;
   const totalEnergySurplus = kpis.energySurplus?.value;
   const p2pSurplus = kpis.p2pSurplus?.value;
+  const gridExport = p2pSurplus == null ? null : Math.max(0, 1 - p2pSurplus);
+  const p2pSurplusPercent = p2pSurplus == null ? null : p2pSurplus * 100;
+  const otherSurplusPercent = gridExport == null ? null : gridExport * 100;
+
   const communityFinalBill = kpis.totalFinalBill?.value;
   const communitySaved = kpis.totalSaved?.value;
   const billWithoutCommunity = Number.isFinite(communityFinalBill) && Number.isFinite(communitySaved)
@@ -181,17 +186,7 @@ export default function CommunityResultsPage() {
   const emissionsReductionPercent = kpis.environmentalImpact?.value != null
     ? (1 - kpis.environmentalImpact.value) * 100
     : null;
-  const communityCarbonDebt = kpis.carbonDebt?.value
-    ?? kpis.upfrontCarbonDebt?.value
-    ?? (period === "annual"
-      && Number.isFinite(kpis.avoidedEmissions?.value)
-      && kpis.avoidedEmissions.value > 0
-      && Number.isFinite(kpis.carbonPaybackTime?.value)
-      && kpis.carbonPaybackTime.value > 0
-      ? kpis.avoidedEmissions.value * (kpis.carbonPaybackTime.value / 12)
-      : null);
-  const p2pSurplusPercent = p2pSurplus == null ? null : p2pSurplus * 100;
-  const otherSurplusPercent = p2pSurplusPercent == null ? null : 100 - p2pSurplusPercent;
+  const communityCarbonDebt = kpis.carbonDebt?.value ?? null;
 
   const displayPeriods = periods.filter(item => item.id !== "annual");
   const coverageData = displayPeriods.map(item => {
@@ -526,8 +521,8 @@ export default function CommunityResultsPage() {
                         label: "Grid export",
                         value: otherSurplusPercent,
                         quantity: formatNumber(
-                          totalEnergySurplus != null && p2pSurplus != null
-                            ? totalEnergySurplus * (1 - p2pSurplus)
+                          totalEnergySurplus != null && gridExport != null
+                            ? totalEnergySurplus * gridExport
                             : null,
                           1
                         ),

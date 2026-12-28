@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, Loader2 } from "lucide-react";
+import { api } from "../api/api";
 import CustomDropdown, {
   formatPeriodLabel,
   formatRuleLabel,
@@ -22,6 +24,8 @@ export default function ResultsPageHeader({
   onPeriodChange,
   periods = [],
 }) {
+  const [exporting, setExporting] = useState(false);
+
   const scenarioList = scenarios ?? experiments;
   const isLoadingRules = loadingScenarios ?? loadingExperiments;
   const activeRuleId = scenario ?? alternative ?? "";
@@ -50,6 +54,19 @@ export default function ResultsPageHeader({
   const hasSelectors =
     isLoadingRules || ruleOptions.length > 0 || periodOptions.length > 0;
 
+  const handleExport = async () => {
+    if (!simulationId || exporting) return;
+    try {
+      setExporting(true);
+      await api.downloadSimulationExcel(simulationId, simulationName || simulationId);
+    } catch (err) {
+      console.error("Error exporting simulation Excel:", err);
+      window.alert(err.message || "Could not export the simulation results.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <>
       <div className="results-header-top">
@@ -61,10 +78,15 @@ export default function ResultsPageHeader({
         <button
           type="button"
           className="download-button"
-          onClick={() => window.print()}
+          disabled={!simulationId || exporting}
+          onClick={handleExport}
         >
-          <Download size={14} aria-hidden="true" />
-          <span>Download</span>
+          {exporting ? (
+            <Loader2 size={14} className="sim-spin" aria-hidden="true" />
+          ) : (
+            <Download size={14} aria-hidden="true" />
+          )}
+          <span>{exporting ? "Exporting..." : "Export full simulation (.xlsx)"}</span>
         </button>
       </div>
 

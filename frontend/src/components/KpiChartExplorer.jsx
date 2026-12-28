@@ -3,14 +3,20 @@ import { X } from "lucide-react";
 import { getKpiMeta } from "../utils/prosumerKpiMeta";
 
 const COVERAGE_KEYS = ["selfSufficiency", "gridDependency"];
+const SURPLUS_KEY = "p2pSurplus";
 const DIVERGING_KEYS = ["netP2p", "sharedEnergy"];
-const PAYBACK_KEYS = new Set(["payback", "paybackPv", "paybackWt", "paybackBattery"]);
-const CARBON_PAYBACK_KEYS = new Set(["carbonPayback", "pvPayback", "wtPayback", "batteryPayback"]);
+const PAYBACK_KEYS = new Set(["payback"]);
+const CARBON_PAYBACK_KEYS = new Set(["carbonPayback"]);
 
 const COVERAGE_SEGMENTS = [
-  { key: "own", label: "Self-Sufficiency", color: "var(--color-series-own)" },
-  { key: "p2p", label: "P2P Exchange", color: "var(--color-series-p2p)" },
-  { key: "grid", label: "Grid Dependency", color: "var(--color-series-grid)" },
+  { key: "own", label: "Self-sufficiency", color: "var(--color-series-own)" },
+  { key: "p2p", label: "P2P exchange", color: "var(--color-series-p2p)" },
+  { key: "grid", label: "Grid dependency", color: "var(--color-series-grid)" },
+];
+
+const SURPLUS_SEGMENTS = [
+  { key: "p2p", label: "P2P exchange", color: "var(--color-series-p2p)" },
+  { key: "grid", label: "Grid export", color: "var(--color-series-grid)" },
 ];
 
 const numberOrNull = (value) => {
@@ -75,6 +81,16 @@ function getCoverage(row) {
     grid: normGrid,
     local: normOwn + normP2p,
   };
+}
+
+function getSurplus(row) {
+  const p2pRatio = numberOrNull(row.p2pSurplus);
+  if (p2pRatio === null) return null;
+
+  const p2p = Math.max(0, Math.min(100, p2pRatio * 100));
+  const grid = Math.max(0, 100 - p2p);
+
+  return { p2p, grid };
 }
 
 function ProsumerLabel({ name, onProsumerClick }) {
@@ -188,7 +204,7 @@ function CoverageChart({ rows, onProsumerClick }) {
                     <div
                       className="kpi-coverage-track"
                       role="img"
-                      aria-label={`${prosumer}: Self-Sufficiency ${coverage.own.toFixed(1)}%, P2P Exchange ${coverage.p2p.toFixed(1)}%, Grid Dependency ${coverage.grid.toFixed(1)}%`}
+                      aria-label={`${prosumer}: Self-sufficiency ${coverage.own.toFixed(1)}%, P2P exchange ${coverage.p2p.toFixed(1)}%, Grid dependency ${coverage.grid.toFixed(1)}%`}
                     >
                       {COVERAGE_SEGMENTS.map((segment) => (
                         <span
@@ -213,6 +229,141 @@ function CoverageChart({ rows, onProsumerClick }) {
                             <i style={{ backgroundColor: segment.color }} />
                             <span>{segment.label}</span>
                             <b>{coverage[segment.key].toFixed(1)}%</b>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <span className="kpi-chart-no-data">No data</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function SurplusChart({ rows, onProsumerClick }) {
+  const [hoveredProsumer, setHoveredProsumer] = useState(null);
+
+  const enrichedRows = useMemo(
+    () =>
+      rows.map((row) => ({
+        prosumer: row.prosumer,
+        surplus: getSurplus(row),
+      })),
+    [rows]
+  );
+
+  const averages = useMemo(() => {
+    const valid = enrichedRows.map((item) => item.surplus).filter(Boolean);
+    if (!valid.length) return null;
+    const count = valid.length;
+    return {
+      p2p: valid.reduce((sum, item) => sum + item.p2p, 0) / count,
+      grid: valid.reduce((sum, item) => sum + item.grid, 0) / count,
+    };
+  }, [enrichedRows]);
+
+  const ticks = [0, 25, 50, 75, 100];
+
+  return (
+    <>
+      <div className="kpi-chart-legend-bar">
+        <div className="kpi-chart-legend kpi-coverage-legend">
+          {SURPLUS_SEGMENTS.map((segment) => (
+            <span key={segment.key}>
+              <i className="kpi-chart-color" style={{ backgroundColor: segment.color }} />
+              {segment.label}
+            </span>
+          ))}
+        </div>
+        {averages && (
+          <span className="kpi-chart-summary-pill">
+            Avg. P2P exchange: <strong>{averages.p2p.toFixed(1)}%</strong> ({averages.grid.toFixed(1)}% grid export)
+          </span>
+        )}
+      </div>
+
+      <div className="kpi-chart-rows kpi-coverage-rows">
+        <div className="kpi-chart-row kpi-chart-axis-row" aria-hidden="true">
+          <span />
+          <div className="kpi-chart-axis-track">
+            {ticks.map((tick, index) => (
+              <span
+                key={tick}
+                className={index === ticks.length - 1 ? "is-end" : ""}
+                style={{ left: `${tick}%` }}
+              >
+                {tick}%
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="kpi-chart-rows-body">
+          <div
+            className="kpi-chart-row kpi-chart-grid-overlay kpi-coverage-grid-overlay"
+            aria-hidden="true"
+          >
+            <span />
+            <div className="kpi-chart-gridlines">
+              {ticks.map((tick) => (
+                <span key={tick} style={{ left: `${tick}%` }} />
+              ))}
+              {averages && (
+                <span
+                  className="kpi-chart-avg-line"
+                  style={{ left: `${averages.p2p}%` }}
+                />
+              )}
+            </div>
+          </div>
+
+          {enrichedRows.map(({ prosumer, surplus }) => {
+            const isHovered = hoveredProsumer === prosumer;
+            return (
+              <div
+                className={`kpi-chart-row kpi-coverage-row${isHovered ? " is-hovered" : ""}`}
+                key={prosumer}
+                onMouseEnter={() => setHoveredProsumer(prosumer)}
+                onMouseLeave={() => setHoveredProsumer(null)}
+              >
+                <ProsumerLabel name={prosumer} onProsumerClick={onProsumerClick} />
+
+                {surplus ? (
+                  <div className="kpi-coverage-track-wrap">
+                    <div
+                      className="kpi-coverage-track"
+                      role="img"
+                      aria-label={`${prosumer}: P2P exchange ${surplus.p2p.toFixed(1)}%, Grid export ${surplus.grid.toFixed(1)}%`}
+                    >
+                      {SURPLUS_SEGMENTS.map((segment) => (
+                        <span
+                          key={segment.key}
+                          className="kpi-coverage-segment"
+                          style={{
+                            width: `${surplus[segment.key]}%`,
+                            backgroundColor: segment.color,
+                          }}
+                        />
+                      ))}
+                    </div>
+
+                    {isHovered && (
+                      <div className="kpi-coverage-tooltip" role="tooltip">
+                        <div className="kpi-coverage-tooltip-title">
+                          <strong>{prosumer}</strong>
+                          <span>{surplus.p2p.toFixed(1)}% P2P</span>
+                        </div>
+                        {SURPLUS_SEGMENTS.map((segment) => (
+                          <div className="kpi-coverage-tooltip-row" key={segment.key}>
+                            <i style={{ backgroundColor: segment.color }} />
+                            <span>{segment.label}</span>
+                            <b>{surplus[segment.key].toFixed(1)}%</b>
                           </div>
                         ))}
                       </div>
@@ -484,6 +635,15 @@ export default function KpiChartExplorer({
       }
       return;
     }
+    if (key === SURPLUS_KEY) {
+      chartItems.push({
+        type: "surplus",
+        key: SURPLUS_KEY,
+        label: "Surplus distribution",
+        toggleKey: SURPLUS_KEY,
+      });
+      return;
+    }
     const column = columns.find((item) => item.key === key);
     if (column) {
       chartItems.push({
@@ -552,6 +712,29 @@ export default function KpiChartExplorer({
             </div>
 
             <CoverageChart rows={rows} onProsumerClick={onProsumerClick} />
+          </section>
+        ) : item.type === "surplus" ? (
+          <section className="kpi-indicator-chart kpi-coverage-chart" key="surplus">
+            <div className="kpi-indicator-chart-heading">
+              <div className="kpi-indicator-chart-title-wrap">
+                <strong>Surplus distribution</strong>
+                <span>Excess generated electricity share across prosumers</span>
+              </div>
+
+              <div className="kpi-indicator-chart-controls">
+                <button
+                  type="button"
+                  className="kpi-chart-close-btn"
+                  onClick={() => onKpiToggle(SURPLUS_KEY)}
+                  aria-label="Remove Surplus distribution chart"
+                  title="Close chart"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            <SurplusChart rows={rows} onProsumerClick={onProsumerClick} />
           </section>
         ) : (
           <section className="kpi-indicator-chart" key={item.key}>

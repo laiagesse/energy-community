@@ -68,25 +68,68 @@ export const api = {
     );
   },
 
+  async downloadSimulationExcel(simulationId, simulationName = "simulation") {
+    const token = localStorage.getItem("auth_token");
+    const response = await fetch(
+      `${API_URL}/simulations/${encodeURIComponent(simulationId)}/export`,
+      {
+        method: "GET",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      }
+    );
+
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.detail || `Export failed (${response.status})`);
+    }
+
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    const safeName = String(simulationName || "simulation")
+      .replace(/[^a-zA-Z0-9_-]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .toLowerCase();
+    const filename = match ? match[1] : `${safeName || "simulation"}_results.xlsx`;
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
   startSimulation({ simulationName, data, community, prosumers, alternatives }) {
     const prosumersConfiguration = prosumers.map((prosumer) => ({
       ...prosumer,
       consumption: {
         ...prosumer.consumption,
         file: null,
+        fileName: prosumer.consumption?.file?.name || null,
       },
       tariff: {
         ...prosumer.tariff,
         ...(prosumer.tariff?.type === "dynamic" && {
           purchaseFile: null,
           sellingFile: null,
+          purchaseFileName: prosumer.tariff?.purchaseFile?.name || null,
+          sellingFileName: prosumer.tariff?.sellingFile?.name || null,
         }),
       },
     }));
 
     const configuration = {
       simulationName: simulationName?.trim() || null,
-      data: { source: data.source },
+      data: {
+        source: data.source,
+        solarFileName: data.solarFile?.name || null,
+        windFileName: data.windFile?.name || null,
+      },
       community: { ...community },
       prosumers: prosumersConfiguration,
       alternatives: { ...alternatives },

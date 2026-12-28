@@ -32,61 +32,6 @@ const SERIES_COLORS = {
   grid: "var(--color-series-grid)"
 };
 
-const EXTRA_INDICATORS = {
-  energy: [
-    {
-      key: "netP2p",
-      title: "Net P2P balance",
-      description: "Energy shared with the community minus energy received",
-      info: "Positive values mean more energy was shared than received; negative values mean more was received."
-    },
-    {
-      key: "p2pParticipation",
-      title: "P2P participation",
-      description: "Total energy exchanged with the community",
-      info: "Energy shared with and received from other prosumers."
-    },
-    {
-      key: "sharedEnergy",
-      title: "Shared energy balance",
-      description: "Grid purchases minus energy exported",
-      info: "Shows the balance between electricity purchased from the grid and energy exported."
-    },
-    {
-      key: "p2pDeficit",
-      title: "P2P coverage of energy deficit",
-      description: "Share of energy deficit covered by P2P exchanges",
-      info: "P2P energy received as a share of the total energy deficit."
-    }
-  ],
-  social: [
-    {
-      key: "billReduction",
-      title: "Bill reduction",
-      description: "Reduction compared with grid-only electricity costs",
-      info: "Difference between the estimated grid-only bill and the final bill with community participation."
-    },
-    {
-      key: "gainAppropriation",
-      title: "Community gains share",
-      description: "Share of total community revenue",
-      info: "This prosumer's share of the community's total net revenue."
-    },
-    {
-      key: "savingsAppropriation",
-      title: "Community savings share",
-      description: "Share of total community savings",
-      info: "This prosumer's share of the community's total savings."
-    },
-    {
-      key: "investmentContribution",
-      title: "Investment contribution",
-      description: "Share of total community investment",
-      info: "This prosumer's share of the community's total investment."
-    }
-  ]
-};
-
 const formatNumber = (val, maximumFractionDigits = 1) => (
   Number.isFinite(val)
     ? val.toLocaleString("en-GB", {
@@ -117,24 +62,49 @@ function getCoverageShares(own, grid) {
     : { own: 0, grid: 0, p2p: 0 };
 }
 
-function ExtraIndicatorCards({ indicators, kpis, period, section }) {
-  return (
-    <div className="prosumer-extra-card-grid">
-      {indicators.map(indicator => {
-        const val = kpis[indicator.key]?.value ?? null;
-        return (
-          <IndicatorCard
-            key={indicator.key}
-            title={indicator.title}
-            description={indicator.description}
-            value={formatKpiValue(val, indicator.key, period)}
-            section={section}
-            info={indicator.info}
-          />
-        );
-      })}
-    </div>
-  );
+function getP2pBreakdown(netP2p, p2pParticipation) {
+  if (!Number.isFinite(p2pParticipation) && !Number.isFinite(netP2p)) {
+    return {
+      total: null,
+      net: null,
+      shared: null,
+      received: null,
+      sharedPercent: 0,
+      receivedPercent: 0,
+      role: null
+    };
+  }
+
+  const total = Number.isFinite(p2pParticipation) ? Math.max(0, p2pParticipation) : 0;
+  const net = Number.isFinite(netP2p) ? netP2p : 0;
+  const shared = Math.max(0, (total + net) / 2);
+  const received = Math.max(0, (total - net) / 2);
+  const sum = shared + received;
+
+  const threshold = 0.05;
+  const role = net > threshold
+    ? { label: "Net producer", variant: "producer" }
+    : net < -threshold
+      ? { label: "Net consumer", variant: "consumer" }
+      : { label: "Balanced", variant: "balanced" };
+
+  return {
+    total,
+    net,
+    shared,
+    received,
+    sharedPercent: sum > 0 ? (shared / sum) * 100 : 0,
+    receivedPercent: sum > 0 ? (received / sum) * 100 : 0,
+    role
+  };
+}
+
+function getRoleConclusion(role) {
+  if (!role) return null;
+  if (role.variant === "balanced") {
+    return <>This prosumer is <strong>balanced</strong></>;
+  }
+  return <>This prosumer is a <strong>{role.label.toLowerCase()}</strong></>;
 }
 
 function Legend({ items }) {
@@ -326,6 +296,30 @@ export default function ProsumerDetailResultsPage() {
   const energyShares = getCoverageShares(value("selfSufficiency") ?? 0, value("gridDependency") ?? 0);
   const p2pSurplusPercent = value("p2pSurplus") == null ? null : value("p2pSurplus") * 100;
   const otherSurplusPercent = p2pSurplusPercent == null ? null : 100 - p2pSurplusPercent;
+  const p2pBreakdown = getP2pBreakdown(value("netP2p"), value("p2pParticipation"));
+  const gridBalance = value("sharedEnergy");
+  const gridRole = Number.isFinite(gridBalance)
+    ? gridBalance < -0.05
+      ? { label: "Net exporter", variant: "exporter" }
+      : gridBalance > 0.05
+        ? { label: "Net importer", variant: "importer" }
+        : { label: "Balanced", variant: "balanced" }
+    : null;
+
+  const investmentContribution = value("investmentContribution");
+  const savingsShare = value("savingsAppropriation");
+  const socialComparisonMessage = Number.isFinite(savingsShare) && Number.isFinite(investmentContribution)
+    ? (() => {
+      const diffPp = (savingsShare - investmentContribution) * 100;
+      if (Math.abs(diffPp) < 1) {
+        return "Aligned with its investment contribution.";
+      }
+      return diffPp > 0
+        ? "Receives a larger share of savings than its investment contribution."
+        : "Receives a smaller share of savings than its investment contribution.";
+    })()
+    : null;
+
   const baselineBill = Number.isFinite(value("finalBill")) && Number.isFinite(value("saved"))
     ? value("finalBill") + value("saved")
     : null;
@@ -574,7 +568,7 @@ export default function ProsumerDetailResultsPage() {
               section="social"
               title="Investment contribution"
               description="Share of total community investment"
-              value={formatKpiValue(value("investmentContribution"), "investmentContribution", period)}
+              value={formatKpiValue(investmentContribution, "investmentContribution", period)}
               className="summary-card"
               icon={<Users size={14} strokeWidth={2} />}
               info={
@@ -609,7 +603,14 @@ export default function ProsumerDetailResultsPage() {
                 title="Prosumer electricity consumption"
                 description={`${selectedPeriodLabel} consumption coverage by energy source`}
                 info={
-                  <p>Shows how total prosumer electricity demand is covered by own resources, grid imports and P2P energy exchanges.</p>
+                  <>
+                    <p>Shows how total prosumer electricity demand is covered by own resources, grid imports and P2P energy exchanges.</p>
+                    {value("p2pDeficit") != null && (
+                      <p>
+                        P2P covers <strong>{formatKpiValue(value("p2pDeficit"), "p2pDeficit", period)}</strong> of the energy deficit (demand not met by own resources).
+                      </p>
+                    )}
+                  </>
                 }
               >
                 <div className="donut-card-content">
@@ -734,12 +735,85 @@ export default function ProsumerDetailResultsPage() {
               </IndicatorCard>
             </div>
 
-            <ExtraIndicatorCards
-              indicators={EXTRA_INDICATORS.energy}
-              kpis={kpis}
-              period={period}
-              section="energy"
-            />
+            <div className="energy-balance-grid">
+              <IndicatorCard
+                section="energy"
+                title="P2P exchange summary"
+                description="Total energy shared with and received from the community"
+                className="p2p-summary-card"
+                info={
+                  <>
+                    <p>Breaks down total P2P participation into energy shared (sold) and received (bought) within the community.</p>
+                    <p>Positive net balance means more energy was shared than received.</p>
+                  </>
+                }
+              >
+                <div className="p2p-summary-layout">
+                  <div className="p2p-summary-main">
+                    <div className="p2p-summary-total">
+                      <span className="p2p-summary-label">Total P2P exchanged</span>
+                      <strong>{formatKpiValue(p2pBreakdown.total, "p2pParticipation", period)}</strong>
+                    </div>
+
+                    <div className="p2p-split-bar" role="img" aria-label="P2P shared versus received energy">
+                      <span
+                        className="p2p-split-shared"
+                        style={{ width: `${p2pBreakdown.sharedPercent}%` }}
+                      />
+                      <span
+                        className="p2p-split-received"
+                        style={{ width: `${p2pBreakdown.receivedPercent}%` }}
+                      />
+                    </div>
+
+                    <div className="p2p-summary-metrics">
+                      <div className="p2p-metric">
+                        <i className="p2p-dot is-shared" />
+                        <span>Shared (sold)</span>
+                        <strong>{p2pBreakdown.shared != null ? `${formatNumber(p2pBreakdown.shared, 1)} kWh` : "—"}</strong>
+                      </div>
+                      <div className="p2p-metric">
+                        <i className="p2p-dot is-received" />
+                        <span>Received (bought)</span>
+                        <strong>{p2pBreakdown.received != null ? `${formatNumber(p2pBreakdown.received, 1)} kWh` : "—"}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {p2pBreakdown.net != null && (
+                    <div className="p2p-summary-side">
+                      <span className="p2p-summary-label">Net P2P balance</span>
+                      <strong className="p2p-net-value">
+                        {p2pBreakdown.net > 0 ? "+" : ""}{formatNumber(p2pBreakdown.net, 1)} kWh
+                      </strong>
+                      {p2pBreakdown.role && (
+                        <span className="energy-role-text">
+                          {getRoleConclusion(p2pBreakdown.role)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </IndicatorCard>
+
+              <IndicatorCard
+                section="energy"
+                title="Net grid balance"
+                description="Grid purchases minus energy exported"
+                className="grid-balance-card"
+                value={formatKpiValue(gridBalance, "sharedEnergy", period)}
+                info="Shows the net balance with the external grid. Negative values mean more energy was exported than purchased."
+              >
+                {gridRole && (
+                  <div className="grid-balance-conclusion">
+                    <hr />
+                    <span className="energy-role-text">
+                      {getRoleConclusion(gridRole)}
+                    </span>
+                  </div>
+                )}
+              </IndicatorCard>
+            </div>
 
             {period === "annual" && coverageData.length > 0 && (
               <IndicatorCard
@@ -1048,12 +1122,53 @@ export default function ProsumerDetailResultsPage() {
 
           <section id="social" className="result-section">
             <SectionHeading title="Social" color={SECTION_COLORS.social} />
-            <ExtraIndicatorCards
-              indicators={EXTRA_INDICATORS.social}
-              kpis={kpis}
-              period={period}
-              section="social"
-            />
+            <div className="two-cards">
+              <IndicatorCard
+                section="social"
+                title="Investment contribution"
+                description="Share of total community investment"
+                className="social-share-card"
+                value={formatKpiValue(investmentContribution, "investmentContribution", period)}
+                info="This prosumer's share of the community's total upfront investment in shared energy assets."
+              >
+                <div className="meter">
+                  <span
+                    style={{
+                      width: investmentContribution != null
+                        ? `${Math.min(100, Math.max(0, investmentContribution * 100)).toFixed(1)}%`
+                        : "0%"
+                    }}
+                  />
+                </div>
+              </IndicatorCard>
+
+              <IndicatorCard
+                section="social"
+                title="Community savings share"
+                description="Share of total community savings"
+                className="social-share-card"
+                value={formatKpiValue(savingsShare, "savingsAppropriation", period)}
+                info="This prosumer's share of the community's total savings compared with purchasing all electricity from the grid."
+              >
+                <div className="meter">
+                  <span
+                    style={{
+                      width: savingsShare != null
+                        ? `${Math.min(100, Math.max(0, savingsShare * 100)).toFixed(1)}%`
+                        : "0%"
+                    }}
+                  />
+                </div>
+                {socialComparisonMessage && (
+                  <div className="social-conclusion-section">
+                    <hr />
+                    <strong className="social-conclusion-text">
+                      {socialComparisonMessage}
+                    </strong>
+                  </div>
+                )}
+              </IndicatorCard>
+            </div>
           </section>
 
           <section id="environmental" className="result-section">
