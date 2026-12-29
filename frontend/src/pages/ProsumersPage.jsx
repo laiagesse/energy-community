@@ -42,6 +42,15 @@ const CSV_HEADERS = [
   "pw_pv", "pw_wt", "ic_B", "tariff",
 ];
 
+let uidFallbackCounter = 0;
+function createUid() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  uidFallbackCounter += 1;
+  return `prosumer-${Date.now()}-${uidFallbackCounter}`;
+}
+
 const createFixedTariff = (purchasePrice = "", sellingPrice = "") => ({
   type: "fixed",
   purchasePrice,
@@ -114,6 +123,7 @@ const DEFAULT_PROSUMERS = [
 ];
 
 const createInitialForm = () => ({
+  uid: createUid(),
   id: "",
   alpha: "",
   consumption: { source: "profile", profileId: "", file: null },
@@ -139,16 +149,6 @@ function validateCsvFile(file) {
   if (!file.name.toLowerCase().endsWith(".csv")) return "Please select a .csv file.";
   if (file.size === 0) return "The selected CSV file is empty.";
   return "";
-}
-
-const rowKeys = new WeakMap();
-let rowKeyCounter = 0;
-function getRowKey(prosumer) {
-  if (!rowKeys.has(prosumer)) {
-    rowKeyCounter += 1;
-    rowKeys.set(prosumer, `prosumer-row-${rowKeyCounter}`);
-  }
-  return rowKeys.get(prosumer);
 }
 
 // CSV row parser supporting quoted values and configurable delimiter ("," or ";").
@@ -221,6 +221,7 @@ async function parseProsumerImport(file) {
     }
 
     return {
+      uid: createUid(),
       id,
       alpha: normalizeDecimal(alpha),
       consumption: {
@@ -251,11 +252,11 @@ async function parseProsumerImport(file) {
 }
 
 export function ProsumerFormPage() {
-  const { id } = useParams();
+  const { uid } = useParams();
   const navigate = useNavigate();
 
   const { prosumers, setProsumers } = useWizard();
-  const existing = prosumers.find((prosumer) => prosumer.id === id);
+  const existing = uid ? prosumers.find((prosumer) => prosumer.uid === uid) : null;
 
   const [form, setForm] = useState(() =>
     existing ? { ...existing } : createInitialForm()
@@ -331,14 +332,15 @@ export function ProsumerFormPage() {
   };
 
   const fillDefaults = () => {
-    setForm({
-      id: existing ? form.id : getNextProsumerId(prosumers),
+    setForm((current) => ({
+      uid: current.uid || createUid(),
+      id: existing ? current.id : getNextProsumerId(prosumers),
       alpha: "0.200",
       consumption: { source: "profile", profileId: PROFILES[0].id, file: null },
       pv: "3.00",
       wind: "2.00",
       battery: "5.00",
-    });
+    }));
     setTariffType("fixed");
     setTariffDrafts((current) => ({
       ...current,
@@ -349,7 +351,9 @@ export function ProsumerFormPage() {
   };
 
   const normalizedId = String(form.id ?? "").trim();
-  const duplicateId = prosumers.some(({ id: otherId }) => otherId === normalizedId && otherId !== id);
+  const duplicateId = prosumers.some(
+    (other) => other.id === normalizedId && other.uid !== uid
+  );
   const invalidId = !normalizedId || duplicateId;
   const invalidAlpha = !isValidNumber(form.alpha, 0, 1);
   const invalidPv = !isValidNumber(form.pv);
@@ -391,17 +395,14 @@ export function ProsumerFormPage() {
 
     const savedProsumer = {
       ...form,
+      uid: existing ? existing.uid : (form.uid || createUid()),
       id: normalizedId,
       tariff: activeTariff,
     };
 
     setProsumers((current) => (
-      id
-        ? current.map((prosumer) => {
-            if (prosumer.id !== id) return prosumer;
-            rowKeys.set(savedProsumer, getRowKey(prosumer));
-            return savedProsumer;
-          })
+      uid
+        ? current.map((prosumer) => (prosumer.uid === uid ? savedProsumer : prosumer))
         : [...current, savedProsumer]
     ));
 
@@ -716,6 +717,7 @@ export default function ProsumersPage() {
       if (prosumers.length === 0) {
         setProsumers(DEFAULT_PROSUMERS.map((prosumer) => ({
           ...prosumer,
+          uid: createUid(),
         })));
       }
       setProsumerExamplesLoaded(true);
@@ -785,27 +787,26 @@ export default function ProsumersPage() {
     return true;
   };
 
-  const updateProsumer = (targetProsumer, field, value) => {
+  const updateProsumer = (uid, field, value) => {
     const nextValue = field === "id" ? value : normalizeDecimal(value);
-    setProsumers((current) => current.map((prosumer) => {
-      if (prosumer !== targetProsumer) return prosumer;
-      const updated = { ...prosumer, [field]: nextValue };
-      rowKeys.set(updated, getRowKey(prosumer));
-      return updated;
-    }));
+    setProsumers((current) => current.map((prosumer) => (
+      prosumer.uid === uid ? { ...prosumer, [field]: nextValue } : prosumer
+    )));
   };
 
-  const removeProsumer = (targetProsumer) => {
-    setProsumers((current) => current.filter((prosumer) => prosumer !== targetProsumer));
+  const removeProsumer = (uid) => {
+    setProsumers((current) => current.filter((prosumer) => prosumer.uid !== uid));
   };
 
-  const duplicateProsumer = (targetProsumer) => {
+  const duplicateProsumer = (uid) => {
     setProsumers((current) => {
-      const sourceIndex = current.indexOf(targetProsumer);
+      const sourceIndex = current.findIndex((prosumer) => prosumer.uid === uid);
       if (sourceIndex === -1) return current;
+      const targetProsumer = current[sourceIndex];
 
       const copy = {
         ...targetProsumer,
+        uid: createUid(),
         id: getNextProsumerId(current),
         consumption: { ...targetProsumer.consumption },
         tariff: targetProsumer.tariff?.type === "time_of_use"
@@ -946,12 +947,12 @@ export default function ProsumersPage() {
                 const fileConsumption = prosumer.consumption.source === "file";
 
                 return (
-                  <tr key={getRowKey(prosumer)}>
+                  <tr key={prosumer.uid}>
                     <td>
                       <input
                         className={`prosumer-inline-input prosumer-id-input ${showErrors && !prosumer.id.trim() ? "input-invalid" : ""}`}
                         value={prosumer.id}
-                        onChange={(event) => updateProsumer(prosumer, "id", event.target.value)}
+                        onChange={(event) => updateProsumer(prosumer.uid, "id", event.target.value)}
                       />
                     </td>
                     <td>
@@ -959,7 +960,7 @@ export default function ProsumersPage() {
                         className={`prosumer-inline-input prosumer-number-input ${showErrors && !isValidNumber(prosumer.alpha, 0, 1) ? "input-invalid" : ""}`}
                         inputMode="decimal"
                         value={prosumer.alpha}
-                        onChange={(event) => updateProsumer(prosumer, "alpha", event.target.value)}
+                        onChange={(event) => updateProsumer(prosumer.uid, "alpha", event.target.value)}
                       />
                     </td>
                     <td>
@@ -974,7 +975,7 @@ export default function ProsumersPage() {
                         className={`prosumer-inline-input prosumer-number-input ${showErrors && !isValidNumber(prosumer.pv) ? "input-invalid" : ""}`}
                         inputMode="decimal"
                         value={prosumer.pv}
-                        onChange={(event) => updateProsumer(prosumer, "pv", event.target.value)}
+                        onChange={(event) => updateProsumer(prosumer.uid, "pv", event.target.value)}
                       />
                     </td>
                     <td>
@@ -982,7 +983,7 @@ export default function ProsumersPage() {
                         className={`prosumer-inline-input prosumer-number-input ${showErrors && !isValidNumber(prosumer.wind) ? "input-invalid" : ""}`}
                         inputMode="decimal"
                         value={prosumer.wind}
-                        onChange={(event) => updateProsumer(prosumer, "wind", event.target.value)}
+                        onChange={(event) => updateProsumer(prosumer.uid, "wind", event.target.value)}
                       />
                     </td>
                     <td>
@@ -990,7 +991,7 @@ export default function ProsumersPage() {
                         className={`prosumer-inline-input prosumer-number-input ${showErrors && !isValidNumber(prosumer.battery) ? "input-invalid" : ""}`}
                         inputMode="decimal"
                         value={prosumer.battery}
-                        onChange={(event) => updateProsumer(prosumer, "battery", event.target.value)}
+                        onChange={(event) => updateProsumer(prosumer.uid, "battery", event.target.value)}
                       />
                     </td>
                     <td>
@@ -1004,7 +1005,7 @@ export default function ProsumersPage() {
                           type="button"
                           className="prosumer-copy-button"
                           title="Duplicate prosumer"
-                          onClick={() => duplicateProsumer(prosumer)}
+                          onClick={() => duplicateProsumer(prosumer.uid)}
                         >
                           <Copy size={16} />
                         </button>
@@ -1012,7 +1013,7 @@ export default function ProsumersPage() {
                           type="button"
                           className="prosumer-detail-button"
                           title="Edit full prosumer details"
-                          onClick={() => navigate(`/configure/prosumers/${encodeURIComponent(prosumer.id)}`)}
+                          onClick={() => navigate(`/configure/prosumers/edit/${encodeURIComponent(prosumer.uid)}`)}
                         >
                           <Pencil size={16} />
                         </button>
@@ -1020,7 +1021,7 @@ export default function ProsumersPage() {
                           type="button"
                           className="prosumer-delete-button"
                           title="Delete prosumer"
-                          onClick={() => removeProsumer(prosumer)}
+                          onClick={() => removeProsumer(prosumer.uid)}
                         >
                           <Trash2 size={16} />
                         </button>
