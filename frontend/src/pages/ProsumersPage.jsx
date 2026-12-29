@@ -38,7 +38,7 @@ const PERIODS = [
 ];
 
 const CSV_HEADERS = [
-  "Prosumer ID", "alpha", "MPW_PV", "MPW_WT", "ME_B",
+  "Prosumer ID", "alpha",
   "pw_pv", "pw_wt", "ic_B", "tariff",
 ];
 
@@ -151,8 +151,8 @@ function getRowKey(prosumer) {
   return rowKeys.get(prosumer);
 }
 
-// CSV row parser supporting quoted values and commas inside quotes.
-function parseCsvRow(line) {
+// CSV row parser supporting quoted values and configurable delimiter ("," or ";").
+function parseCsvRow(line, delimiter = ",") {
   const values = [];
   let value = "";
   let quoted = false;
@@ -167,7 +167,7 @@ function parseCsvRow(line) {
       } else {
         quoted = !quoted;
       }
-    } else if (char === "," && !quoted) {
+    } else if (char === delimiter && !quoted) {
       values.push(value.trim());
       value = "";
     } else {
@@ -180,14 +180,21 @@ function parseCsvRow(line) {
 }
 
 async function parseProsumerImport(file) {
-  const rows = (await file.text())
+  const lines = (await file.text())
     .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
-    .filter((line) => line.trim())
-    .map(parseCsvRow);
+    .filter((line) => line.trim());
+
+  if (lines.length === 0) {
+    throw new Error(`Use the provided template with these headers: ${CSV_HEADERS.join("; ")}.`);
+  }
+
+  const headerLine = lines[0];
+  const delimiter = headerLine.split(";").length > headerLine.split(",").length ? ";" : ",";
+  const rows = lines.map((line) => parseCsvRow(line, delimiter));
 
   if (rows.length < 2 || rows[0].join("|") !== CSV_HEADERS.join("|")) {
-    throw new Error(`Use the provided template with these headers: ${CSV_HEADERS.join(", ")}.`);
+    throw new Error(`Use the provided template with these headers: ${CSV_HEADERS.join(delimiter)}.`);
   }
 
   if (rows.length - 1 > 1000) {
@@ -200,8 +207,8 @@ async function parseProsumerImport(file) {
       throw new Error(`Row ${rowNumber} must contain ${CSV_HEADERS.length} columns.`);
     }
 
-    const [id, alpha, maxPv, maxWind, maxBattery, pv, wind, battery, tariffCode] = row;
-    const numbers = [alpha, maxPv, maxWind, maxBattery, pv, wind, battery];
+    const [id, alpha, pv, wind, battery, tariffCode] = row;
+    const numbers = [alpha, pv, wind, battery];
 
     if (!id || !["1", "2", "3"].includes(tariffCode)) {
       throw new Error(`Row ${rowNumber} has an invalid ID or tariff code.`);
@@ -216,9 +223,6 @@ async function parseProsumerImport(file) {
     return {
       id,
       alpha: normalizeDecimal(alpha),
-      MPW_PV: normalizeDecimal(maxPv),
-      MPW_WT: normalizeDecimal(maxWind),
-      ME_B: normalizeDecimal(maxBattery),
       consumption: {
         source: "profile",
         profileId: PROFILES[index % PROFILES.length].id,
@@ -704,6 +708,7 @@ export default function ProsumersPage() {
 
   const [showErrors, setShowErrors] = useState(false);
   const [bulkImportError, setBulkImportError] = useState("");
+  const [bulkImportSuccess, setBulkImportSuccess] = useState("");
   const [prosumerSort, setProsumerSort] = useState({ key: null, direction: "asc" });
 
   useEffect(() => {
@@ -820,6 +825,7 @@ export default function ProsumersPage() {
 
   const importProsumers = async (file) => {
     setBulkImportError("");
+    setBulkImportSuccess("");
     if (!file) {
       setBulkProsumerFile(null);
       return;
@@ -837,6 +843,9 @@ export default function ProsumersPage() {
       setBulkProsumerFile(file);
       setProsumers(imported);
       setShowErrors(false);
+      setBulkImportSuccess(
+        `${imported.length} ${imported.length === 1 ? "prosumer has" : "prosumers have"} been loaded into the table below with default consumption profiles and tariff prices. You can edit any member directly in the table or open their full details.`
+      );
     } catch (error) {
       setBulkProsumerFile(null);
       setBulkImportError(error.message || "The CSV file could not be imported.");
@@ -886,6 +895,11 @@ export default function ProsumersPage() {
           templateUrl="/templates/prosumers.csv"
           error={bulkImportError}
         />
+        {bulkImportSuccess && (
+          <p className="import-success-message" role="status">
+            {bulkImportSuccess}
+          </p>
+        )}
         <FileFormatGuide preset="prosumers" />
       </SectionCard>
 

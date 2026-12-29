@@ -103,11 +103,11 @@ const FORMAT_PRESETS = {
     rules: [
       {
         label: "File & separator",
-        text: "Standard .csv file with columns separated by a comma (,), using a dot (.) as decimal separator.",
+        text: "Standard .csv file with columns separated by a semicolon (;) or comma (,), using a dot (.) as decimal separator.",
       },
       {
         label: "Row limits",
-        text: "Between 1 and 1,000 prosumer rows (excluding the header), with all 9 columns present on every row.",
+        text: "Between 1 and 1,000 prosumer rows (excluding the header), with all 6 columns present on every row.",
       },
     ],
     columns: [
@@ -120,10 +120,6 @@ const FORMAT_PRESETS = {
         detail: "Community share between 0 and 1. The sum of alpha across all rows must equal 1.00.",
       },
       {
-        name: "MPW_PV, MPW_WT, ME_B",
-        detail: "Maximum installable PV (kW), Wind (kW), and Battery capacity (kWh), all ≥ 0.",
-      },
-      {
         name: "pw_pv, pw_wt, ic_B",
         detail: "Currently installed PV (kW), Wind (kW), and Battery capacity (kWh), all ≥ 0.",
       },
@@ -133,9 +129,9 @@ const FORMAT_PRESETS = {
       },
     ],
     sampleName: "prosumer_configuration.csv",
-    sample: `Prosumer ID,alpha,MPW_PV,MPW_WT,ME_B,pw_pv,pw_wt,ic_B,tariff
-P-01,0.500,15,15,10,0.3971,0.0948,0,1
-P-02,0.500,15,15,10,0.0000,1.8300,0,2`,
+    sample: `Prosumer ID;alpha;pw_pv;pw_wt;ic_B;tariff
+P-01;0.500;0.3971;0.0948;0;1
+P-02;0.500;0.0000;1.8300;0;2`,
   },
 };
 
