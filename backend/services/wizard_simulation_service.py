@@ -672,8 +672,12 @@ def cancel_simulation(simulation_id: str, user_id: str) -> dict[str, Any]:
         event = _cancel_events.get(simulation_id)
         if event is not None:
             event.set()
-        else:
-            # Si no hi ha esdeveniment actiu en memòria, s'esborra directament
-            db.delete_user_simulation(simulation_id, user_id)
+
+    # Si encara estava a la cua (pending), s'esborra a l'instant de la BD
+    # i el worker la saltarà quan li toqui gràcies a event.set()
+    if status["status"] == "pending" or event is None:
+        db.delete_user_simulation(simulation_id, user_id)
+        with _events_lock:
+            _cancel_events.pop(simulation_id, None)
 
     return status
