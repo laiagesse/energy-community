@@ -254,7 +254,7 @@ def _prepare_inputs(configuration: dict[str, Any], uploads: dict[str, Any]):
     }
 
 
-def _build_prosumer_matrix(prosumers: list[dict[str, Any]]) -> np.ndarray:
+def _build_prosumer_matrix(prosumers: list[dict[str, Any]]) -> tuple[np.ndarray, list[str]]:
     ids = [str(prosumer.get("id", "")).strip() for prosumer in prosumers]
     if any(not pid for pid in ids) or len(set(ids)) != len(ids):
         raise SimulationInputError("Every prosumer must have a unique, non-empty ID.")
@@ -298,7 +298,7 @@ def _build_prosumer_matrix(prosumers: list[dict[str, Any]]) -> np.ndarray:
 
     if not np.isclose(sum(row[0] for row in rows), 1.0, atol=0.001):
         raise SimulationInputError("The sum of prosumer alpha shares must equal 1.00.")
-    return np.asarray(rows, dtype=float).T
+    return np.asarray(rows, dtype=float).T, ids
 
 
 def _build_community_parameters(community: dict[str, Any]) -> pd.DataFrame:
@@ -405,6 +405,16 @@ def _map_kpis(raw: dict[str, Any], key_map: dict[str, str]) -> dict[str, float |
     return mapped
 
 
+def _remap_prosumer_keys(
+    data: dict[str, dict[str, Any]],
+    id_map: dict[str, str],
+) -> dict[str, dict[str, Any]]:
+    return {
+        id_map.get(str(key).strip(), str(key).strip()): value
+        for key, value in data.items()
+    }
+
+
 def _build_simulation_meta(configuration: dict[str, Any]) -> tuple[str, str, str]:
     now = datetime.now().astimezone()
     created_at = now.isoformat(timespec="seconds")
@@ -426,6 +436,7 @@ def _run_simulation(
     doe: pd.DataFrame,
     baseline_p2p: str,
     prosumer_matrix: np.ndarray,
+    prosumer_ids: list[str],
     community_parameters: pd.DataFrame,
     master_data_map: dict[str, Any],
     cancel_event: threading.Event,
@@ -434,6 +445,7 @@ def _run_simulation(
     scenarios_count = int(len(doe))
     unique_p2p = list(dict.fromkeys(str(v).strip() for v in doe["P2P Method"].tolist()))
     p2p_to_exp_id = {p2p: f"experiment_{idx}" for idx, p2p in enumerate(unique_p2p, start=1)}
+    prosumer_id_map = {f"P{idx + 1}": pid for idx, pid in enumerate(prosumer_ids)}
 
     try:
         from CoreModules.doe_engine import fullfactorial_app
@@ -466,13 +478,16 @@ def _run_simulation(
             if cancel_event.is_set():
                 return
 
+            remapped_pros_mean = _remap_prosumer_keys(pros_mean, prosumer_id_map)
+            remapped_intermediates = _remap_prosumer_keys(intermediates_mean, prosumer_id_map)
+
             comm_kpis = _map_kpis(comm_mean, db.COMMUNITY_KPI_KEYS)
             pros_kpis = {
                 pid: _map_kpis(kpis, db.PROSUMER_KPI_KEYS)
-                for pid, kpis in pros_mean.items()
+                for pid, kpis in remapped_pros_mean.items()
             }
             comm_inter = {
-                key: sum(float(vals.get(key, 0.0)) for vals in intermediates_mean.values())
+                key: sum(float(vals.get(key, 0.0)) for vals in remapped_intermediates.values())
                 for key in db.ADDITIVE_INTERMEDIATES + db.FIXED_INTERMEDIATES
             }
 
@@ -485,7 +500,7 @@ def _run_simulation(
                 community_kpis_mean=comm_kpis,
                 community_intermediates=comm_inter,
                 prosumer_kpis_mean=pros_kpis,
-                prosumer_intermediates=intermediates_mean,
+                prosumer_intermediates=remapped_intermediates,
             )
 
             pct = (100.0 * current_experiment / total_experiments) if total_experiments else 0.0
@@ -554,6 +569,7 @@ def _worker_loop() -> None:
                 doe=job["doe"],
                 baseline_p2p=job["baseline_p2p"],
                 prosumer_matrix=job["prosumer_matrix"],
+                prosumer_ids=job["prosumer_ids"],
                 community_parameters=job["community_parameters"],
                 master_data_map=job["master_data_map"],
                 cancel_event=cancel_event,
@@ -585,7 +601,7 @@ def start_simulation(
     db.init_db()
     _validate_configuration(configuration, upload_files)
     master_data_map = _prepare_inputs(configuration, upload_files)
-    prosumer_matrix = _build_prosumer_matrix(configuration["prosumers"])
+    prosumer_matrix, prosumer_ids = _build_prosumer_matrix(configuration["prosumers"])
     community_parameters = _build_community_parameters(configuration["community"])
     doe, baseline_p2p = _build_doe(configuration)
 
@@ -617,6 +633,7 @@ def start_simulation(
         "doe": doe,
         "baseline_p2p": baseline_p2p,
         "prosumer_matrix": prosumer_matrix,
+        "prosumer_ids": prosumer_ids,
         "community_parameters": community_parameters,
         "master_data_map": master_data_map,
         "cancel_event": cancel_event,
