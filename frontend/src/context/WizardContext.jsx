@@ -1,26 +1,54 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 const WizardContext = createContext(null);
 
+const DEFAULT_DATA = { source: "example", solarFile: null, windFile: null };
+
+const DEFAULT_COMMUNITY = {
+  pvCost: "", windCost: "", batteryCost: "",
+  pvLife: "", windLife: "", batteryLife: "",
+  communityPv: "", communityWind: "", communityBattery: "",
+  batteryChargePrice: "", p2pRule: "market",
+};
+
+const DEFAULT_ALTERNATIVES = {
+  selectedMonths: [
+    "january", "february", "march", "april", "may", "june",
+    "july", "august", "september", "october", "november", "december",
+  ],
+  selectedP2P: [],
+};
+
 export function WizardProvider({ children }) {
   const [simulationName, setSimulationName] = useState("");
-  const [data, setData] = useState({ source: "example", solarFile: null, windFile: null });
-  const [community, setCommunity] = useState({
-    pvCost: "", windCost: "", batteryCost: "",
-    pvLife: "", windLife: "", batteryLife: "",
-    communityPv: "", communityWind: "", communityBattery: "",
-    batteryChargePrice: "", p2pRule: "market",
-  });
+  const [data, setData] = useState(DEFAULT_DATA);
+  const [community, setCommunity] = useState(DEFAULT_COMMUNITY);
   const [bulkProsumerFile, setBulkProsumerFile] = useState(null);
   const [prosumers, setProsumers] = useState([]);
   const [prosumerExamplesLoaded, setProsumerExamplesLoaded] = useState(false);
-  const [alternatives, setAlternatives] = useState({
-    selectedMonths: [
-      "january", "february", "march", "april", "may", "june",
-      "july", "august", "september", "october", "november", "december",
-    ],
-    selectedP2P: [],
-  });
+  const [alternatives, setAlternatives] = useState(DEFAULT_ALTERNATIVES);
+  const [wizardInitialized, setWizardInitialized] = useState(false);
+
+  const resetWizard = useCallback(() => {
+    setSimulationName("");
+    setData(DEFAULT_DATA);
+    setCommunity(DEFAULT_COMMUNITY);
+    setBulkProsumerFile(null);
+    setProsumers([]);
+    setProsumerExamplesLoaded(false);
+    setAlternatives(DEFAULT_ALTERNATIVES);
+    setWizardInitialized(false);
+  }, []);
+
+  useEffect(() => {
+    if (!wizardInitialized) return;
+    const handleBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [wizardInitialized]);
 
   const normalizedAlternatives = useMemo(() => {
     const currentP2P = alternatives.selectedP2P ?? [];
@@ -43,9 +71,12 @@ export function WizardProvider({ children }) {
     alternatives: normalizedAlternatives,
     setAlternatives,
     prosumerExamplesLoaded, setProsumerExamplesLoaded,
+    wizardInitialized, setWizardInitialized,
+    resetWizard,
   }), [
     simulationName, data, community, prosumers, bulkProsumerFile,
     normalizedAlternatives, prosumerExamplesLoaded,
+    wizardInitialized, resetWizard,
   ]);
 
   return <WizardContext.Provider value={value}>{children}</WizardContext.Provider>;

@@ -83,6 +83,7 @@ export default function ReviewPage() {
     alternatives,
     simulationName,
     setSimulationName,
+    resetWizard,
   } = useWizard();
 
   const [submitError, setSubmitError] = useState("");
@@ -141,6 +142,7 @@ export default function ReviewPage() {
           selectedP2P: orderedSelectedP2P,
         },
       });
+      resetWizard();
       navigate(`/results?simulation=${encodeURIComponent(simulationId)}`);
       return false;
     } catch (error) {

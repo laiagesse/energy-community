@@ -5,7 +5,7 @@ import StepProgress from "../components/StepProgress";
 import { FileFormatGuide } from "../components/FileFormatGuide";
 
 export default function DataStartPage() {
-  const { data, setData } = useWizard();
+  const { data, setData, setWizardInitialized } = useWizard();
   const source = data.source || "example";
   const solarFile = data.solarFile || null;
   const windFile = data.windFile || null;
@@ -42,6 +42,9 @@ export default function DataStartPage() {
 
   const next = () => {
     setShowErrors(true);
+    if (canContinue) {
+      setWizardInitialized(true);
+    }
     return canContinue;
   };
 

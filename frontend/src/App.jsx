@@ -14,7 +14,7 @@ import ReviewPage from "./pages/ReviewPage";
 import CompareSimulationsPage from "./pages/CompareSimulationsPage";
 import HomePage from "./pages/HomePage";
 
-import { WizardProvider } from "./context/WizardContext";
+import { WizardProvider, useWizard } from "./context/WizardContext";
 import SimulationsResultsPage from "./pages/SimulationsResultsPage";
 import SimulationProgressPage from "./pages/SimulationProgressPage";
 import LoginPage from "./pages/LoginPage";
@@ -23,6 +23,14 @@ function RequireAuth({ user }) {
   const location = useLocation();
   if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+  return <Outlet />;
+}
+
+function WizardGuard() {
+  const { wizardInitialized } = useWizard();
+  if (!wizardInitialized) {
+    return <Navigate to="/configure/data" replace />;
   }
   return <Outlet />;
 }
@@ -62,12 +70,16 @@ export default function App() {
 
           <Route element={<RequireAuth user={user} />}>
             <Route path="/configure/data" element={<DataStartPage />} />
-            <Route path="/configure/community" element={<CommunityPage />} />
-            <Route path="/configure/prosumers" element={<ProsumersPage />} />
-            <Route path="/configure/prosumers/new" element={<ProsumerFormPage />} />
-            <Route path="/configure/prosumers/edit/:uid" element={<ProsumerFormPage />} />
-            <Route path="/configure/alternatives" element={<AlternativesPage />} />
-            <Route path="/configure/review" element={<ReviewPage />} />
+
+            <Route element={<WizardGuard />}>
+              <Route path="/configure/community" element={<CommunityPage />} />
+              <Route path="/configure/prosumers" element={<ProsumersPage />} />
+              <Route path="/configure/prosumers/new" element={<ProsumerFormPage />} />
+              <Route path="/configure/prosumers/edit/:uid" element={<ProsumerFormPage />} />
+              <Route path="/configure/alternatives" element={<AlternativesPage />} />
+              <Route path="/configure/review" element={<ReviewPage />} />
+            </Route>
+
             <Route path="/simulation/:simulationId" element={<SimulationProgressPage />} />
             <Route path="/results" element={<SimulationsResultsPage />} />
             <Route path="/results/compare-simulations" element={<CompareSimulationsPage />} />
