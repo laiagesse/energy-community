@@ -89,90 +89,6 @@ function toPositiveCount(value) {
   return Number.isFinite(num) && num > 0 ? Math.round(num) : null;
 }
 
-function extractProsumersCount(source) {
-  if (!source || typeof source !== "object") return null;
-  if (Array.isArray(source)) return source.length > 0 ? source.length : null;
-
-  const arrayCandidates = [
-    source.prosumers,
-    source.prosumer_kpis,
-    source.prosumerKpis,
-    source.members,
-    source.households,
-    source.participants,
-    source.rows,
-    source.items,
-    source.data,
-  ];
-  for (const candidate of arrayCandidates) {
-    if (Array.isArray(candidate) && candidate.length > 0) {
-      return candidate.length;
-    }
-  }
-
-  if (
-    source.prosumers &&
-    typeof source.prosumers === "object" &&
-    !Array.isArray(source.prosumers)
-  ) {
-    const keys = Object.keys(source.prosumers);
-    if (keys.length > 0) return keys.length;
-  }
-
-  const directCandidates = [
-    source.prosumers_count,
-    source.prosumer_count,
-    source.num_prosumers,
-    source.numProsumers,
-    source.numberOfProsumers,
-    source.number_of_prosumers,
-    source.prosumersCount,
-    source.totalProsumers,
-    source.total_prosumers,
-    source.households_count,
-    source.num_households,
-    source.numHouseholds,
-    source.numberOfHouseholds,
-    source.participants_count,
-    source.num_participants,
-    source.members_count,
-    source.community_size,
-    source.communitySize,
-  ];
-  for (const raw of directCandidates) {
-    const count = toPositiveCount(raw);
-    if (count !== null) return count;
-  }
-
-  if (source.kpis && typeof source.kpis === "object") {
-    const kpiKeys = [
-      "numProsumers",
-      "numberOfProsumers",
-      "prosumers",
-      "totalProsumers",
-      "households",
-      "numHouseholds",
-      "numberOfHouseholds",
-      "participatingHouseholds",
-      "participants",
-      "members",
-      "communitySize",
-    ];
-    for (const key of kpiKeys) {
-      const count = toPositiveCount(source.kpis[key]);
-      if (count !== null) return count;
-    }
-    for (const [key, entry] of Object.entries(source.kpis)) {
-      if (/prosumer|household|participant|member/i.test(key)) {
-        const count = toPositiveCount(entry);
-        if (count !== null) return count;
-      }
-    }
-  }
-
-  return null;
-}
-
 function isRunningStatus(status) {
   return status === "pending" || status === "running" || status === "cancelling";
 }
@@ -214,7 +130,7 @@ function normalizeSimulation(entry) {
     id,
     name,
     date,
-    prosumersCount: extractProsumersCount(entry),
+    prosumersCount: toPositiveCount(entry?.prosumers_count),
     scenariosCount: toPositiveCount(
       entry?.scenarios_count ?? entry?.experiments_count ?? entry?.total_experiments
     ),
@@ -257,7 +173,7 @@ function headlineFrom(kpis) {
 
 function metricValue(item, key) {
   if (key === "date") return item.date ? item.date.getTime() : null;
-  if (key === "prosumers") return item.summary?.prosumersCount ?? item.prosumersCount ?? null;
+  if (key === "prosumers") return item.prosumersCount ?? null;
   if (key === "scenarios") {
     if (item.summary?.status === "ready") return item.summary.scenarios.length;
     return item.scenariosCount ?? null;
@@ -470,7 +386,7 @@ function SimulationCard({ item, selected, isCompared, onSelect, onToggleCompare,
   const inProgress = isRunningStatus(item.status);
   const isCompleted = item.status === "completed";
   const loading = isCompleted && (!summary || summary.status === "loading");
-  const prosumersCount = summary?.prosumersCount ?? item.prosumersCount;
+  const prosumersCount = item.prosumersCount;
 
   return (
     <article
@@ -1070,7 +986,7 @@ export default function SimulationsResultsPage() {
     };
   }, [selectedItemBase?.id, selectedItemBase?.status, fetchSimulationsList]);
 
-  // 3. Fetch headline KPIs & prosumers count of completed simulations (once per simulation)
+  // 3. Fetch headline KPIs of completed simulations (once per simulation)
   useEffect(() => {
     const completedSims = rawSimulations.filter(sim => sim.status === "completed");
     const simsToLoad = completedSims.filter(
@@ -1088,7 +1004,6 @@ export default function SimulationsResultsPage() {
             status: "loading",
             scenarios: [],
             headline: null,
-            prosumersCount: sim.prosumersCount ?? null,
           };
         }
       }
@@ -1100,17 +1015,12 @@ export default function SimulationsResultsPage() {
       let headline = null;
       let periodLabel = null;
       let referenceName = null;
-      let prosumersCount = sim.prosumersCount ?? null;
 
       try {
         const scenarioData = await api.getExperiments(sim.id);
         scenarios = Array.isArray(scenarioData)
           ? scenarioData
           : (scenarioData?.experiments ?? scenarioData?.scenarios ?? []);
-
-        if (prosumersCount == null) {
-          prosumersCount = extractProsumersCount(scenarioData);
-        }
 
         if (scenarios.length) {
           const first = scenarios[0];
@@ -1121,43 +1031,13 @@ export default function SimulationsResultsPage() {
             first.label ??
             "Baseline";
 
-          if (prosumersCount == null) {
-            prosumersCount = extractProsumersCount(first);
-          }
-
           try {
             const kpiData = await api.getCommunityKpis(sim.id, first.id);
             const period = pickPeriod(kpiData);
             headline = headlineFrom(period?.kpis);
             periodLabel = period?.label ?? period?.id ?? null;
-
-            if (prosumersCount == null) {
-              prosumersCount =
-                extractProsumersCount(kpiData) ?? extractProsumersCount(period);
-            }
           } catch {
             // Keep simulation listed even without KPIs
-          }
-
-          if (prosumersCount == null) {
-            const prosumerFetchers = [
-              () => api.getProsumerKpis?.(sim.id, first.id),
-              () => api.getProsumersKpis?.(sim.id, first.id),
-              () => api.getProsumers?.(sim.id, first.id),
-              () => api.getProsumers?.(sim.id),
-              () => api.getSimulation?.(sim.id),
-            ];
-            for (const run of prosumerFetchers) {
-              if (prosumersCount != null) break;
-              try {
-                const res = await run();
-                if (res !== undefined) {
-                  prosumersCount = extractProsumersCount(res);
-                }
-              } catch {
-                // Try next available endpoint
-              }
-            }
           }
         }
 
@@ -1170,7 +1050,6 @@ export default function SimulationsResultsPage() {
               headline,
               periodLabel,
               referenceName,
-              prosumersCount,
             },
           }));
         }
@@ -1182,7 +1061,6 @@ export default function SimulationsResultsPage() {
               status: "error",
               scenarios: [],
               headline: null,
-              prosumersCount,
             },
           }));
         }
@@ -1337,8 +1215,7 @@ export default function SimulationsResultsPage() {
       ? selectedSummary.scenarios.length
       : (selectedItem?.totalScenarios ?? selectedItem?.scenariosCount);
 
-  const selectedProsumersCount =
-    selectedSummary?.prosumersCount ?? selectedItem?.prosumersCount;
+  const selectedProsumersCount = selectedItem?.prosumersCount;
 
   const progressPct = Math.max(
     0,

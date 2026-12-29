@@ -1,4 +1,3 @@
-
 const INTEGER_KPIS = new Set([
   "totalFinalBill",
   "totalSaved",
@@ -15,9 +14,7 @@ const PERCENTAGE_KPIS = new Set([
   "p2pDeficit",
   "p2pSurplus",
   "annualProfit",
-  "profitPv",
-  "profitWt",
-  "profitBattery",
+  "profit",
   "billReduction",
   "gainAppropriation",
   "savingsAppropriation",
@@ -29,9 +26,11 @@ const ALREADY_SCALED_PERCENTAGE_KPIS = new Set(["billReduction"]);
 
 const CARBON_PAYBACK_KPIS = new Set([
   "carbonPayback",
-  "pvPayback",
-  "wtPayback",
-  "batteryPayback",
+  "carbonPaybackTime",
+]);
+
+const FINANCIAL_PAYBACK_KPIS = new Set([
+  "payback",
 ]);
 
 const UNITS = {
@@ -42,25 +41,16 @@ const UNITS = {
   energySurplus: " kWh",
   finalBill: " €/month",
   saved: " €/month",
+  totalFinalBill: " €",
+  totalSaved: " €",
   totalInvested: " €",
-  payback: " years",
+  selfSufficiencyGap: " pp",
   avoidedEmissions: " kg CO₂ eq",
   carbonDebt: " kg CO₂ eq",
+  payback: " years",
   carbonPayback: " years",
-  paybackPv: " years",
-  paybackWt: " years",
-  paybackBattery: " years",
-  pvPayback: " years",
-  wtPayback: " years",
-  batteryPayback: " years",
+  carbonPaybackTime: " years",
 };
-
-const FINANCIAL_PAYBACK_KPIS = new Set([
-  "payback",
-  "paybackPv",
-  "paybackWt",
-  "paybackBattery",
-]);
 
 export function formatKpiValue(value, key, period) {
   if (value === null || value === undefined || value === "") return "—";
@@ -76,7 +66,8 @@ export function formatKpiValue(value, key, period) {
     && !ALREADY_SCALED_PERCENTAGE_KPIS.has(key);
   const shouldConvertPaybackToYears = CARBON_PAYBACK_KPIS.has(key)
     || (FINANCIAL_PAYBACK_KPIS.has(key) && period !== "annual");
-  const displayValue = isFractionalPercentage
+
+  const displayValue = isFractionalPercentage || key === "selfSufficiencyGap"
     ? value * 100
     : shouldConvertPaybackToYears
       ? value / 12
