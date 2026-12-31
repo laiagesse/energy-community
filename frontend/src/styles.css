@@ -9310,3 +9310,438 @@ Login
     border-top: .0625rem solid var(--color-border-soft);
   }
 }
+
+/* ==========================================================================
+   HOW IT WORKS PAGE
+   ========================================================================== */
+.how-page {
+  padding-bottom: 4rem;
+}
+
+/* Inherits .page-intro h1 sizing and style directly from the global rules */
+.how-hero {
+  max-width: none;
+  margin-bottom: 1.75rem;
+}
+
+.how-hero p {
+  max-width: none;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.how-section {
+  padding: 2.5rem 0;
+  border-top: .0625rem solid var(--color-border);
+}
+
+.how-section:first-of-type {
+  padding-top: 2rem;
+}
+
+.how-chapter {
+  display: inline-block;
+  margin-bottom: .45rem;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+.how-section-head {
+  max-width: none;
+  margin-bottom: 1.75rem;
+}
+
+.how-section-head h2,
+.how-prose h2 {
+  margin: 0 0 .5rem;
+  font-size: clamp(1.25rem, 2vw, 1.55rem);
+  font-weight: 700;
+  line-height: 1.24;
+  letter-spacing: -.02em;
+  color: var(--color-text);
+}
+
+.how-section-head p {
+  margin: 0;
+  font-size: .92rem;
+  line-height: 1.62;
+  color: var(--color-text-muted);
+}
+
+/* 01 · From Data to Scenarios */
+.how-data-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 2.75rem;
+  align-items: center;
+}
+
+.how-prose h2 {
+  margin-bottom: .85rem;
+}
+
+.how-prose p {
+  margin: 0 0 .95rem;
+  font-size: .92rem;
+  line-height: 1.68;
+  color: var(--color-text-muted);
+}
+
+.how-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.how-prose strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.how-inline-note {
+  margin-top: 1.15rem !important;
+  padding-left: .95rem;
+  border-left: 3px solid var(--color-primary);
+  font-size: .86rem !important;
+  line-height: 1.58 !important;
+  color: var(--color-text) !important;
+}
+
+/* Illustration inside a clean card */
+.how-art {
+  padding: 1.5rem 1.35rem;
+  border: .0625rem solid var(--color-border);
+  border-radius: .9rem;
+  background: var(--color-white);
+  box-shadow:
+    0 1px 2px rgba(33, 28, 23, .04),
+    0 6px 18px rgba(33, 28, 23, .035);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.how-svg {
+  width: 100%;
+  max-width: 28rem;
+  height: auto;
+  display: block;
+}
+
+/* 02 · Hour by Hour (open connected timeline, number inline before title) */
+.how-timeline {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.75rem;
+  position: relative;
+}
+
+.how-timeline::before {
+  content: "";
+  position: absolute;
+  top: 1.25rem;
+  left: 1.5rem;
+  right: 1.5rem;
+  height: 1px;
+  background: var(--color-border);
+  z-index: 0;
+}
+
+.how-timeline-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: .5rem;
+}
+
+.how-timeline-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: .35rem;
+  padding-right: .5rem;
+  background: var(--color-bg, var(--color-surface, #faf8f5));
+}
+
+.how-timeline-node {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 99rem;
+  background: var(--color-surface-green);
+  border: .0625rem solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
+  color: var(--color-primary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.how-timeline-item h3 {
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
+  margin: 0;
+  font-size: .98rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.01em;
+  color: var(--color-text);
+}
+
+.how-timeline-step {
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.how-timeline-item p {
+  margin: 0;
+  font-size: .86rem;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+/* 03 · Sharing Rules (pills without horizontal scroll) */
+.how-rules-interactive {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.how-rules-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+
+.how-rule-tab {
+  padding: .48rem 1.05rem;
+  border: .0625rem solid var(--color-border);
+  border-radius: 99rem;
+  background: var(--color-white);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+
+.how-rule-tab:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.how-rule-tab.is-active {
+  background: var(--color-surface-green);
+  border-color: var(--color-primary);
+  color: var(--color-primary-dark);
+  font-weight: 600;
+}
+
+.how-rule-panel {
+  border: .0625rem solid var(--color-border);
+  border-radius: .85rem;
+  background: var(--color-white);
+  overflow: hidden;
+}
+
+.how-rule-panel-body {
+  padding: 1.35rem 1.5rem 1.2rem;
+}
+
+.how-rule-panel-body h3 {
+  margin: 0 0 .5rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.how-rule-panel-body p {
+  margin: 0;
+  font-size: .9rem;
+  line-height: 1.64;
+  color: var(--color-text-muted);
+}
+
+.how-rule-panel-result {
+  padding: .85rem 1.5rem;
+  border-top: .0625rem solid color-mix(in srgb, var(--color-primary) 18%, var(--color-border-soft));
+  background: var(--color-surface-green);
+}
+
+.how-rule-panel-result p {
+  margin: 0;
+  font-size: .87rem;
+  line-height: 1.54;
+  color: var(--color-text);
+}
+
+.how-method-result-label {
+  margin-right: .3rem;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+/* 04 · Four analytical dimensions (4 open columns, soft top line matching icon bg) */
+.how-dimensions-open {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.75rem;
+}
+
+.how-dimension-open {
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+  padding-left: 0.8rem;
+  border-left: 3px solid var(--dim-color, var(--color-border));
+}
+
+.how-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+
+.how-dimension-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: .5rem;
+  background: var(--dim-bg);
+  color: var(--dim-color);
+  flex-shrink: 0;
+}
+
+.how-dimension-open h3 {
+  margin: 0;
+  font-size: .98rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.how-dimension-open p {
+  margin: 0;
+  font-size: .86rem;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.how-dimension-open.is-energy {
+  --dim-color: var(--color-energy);
+  --dim-bg: color-mix(in srgb, var(--color-energy) 14%, var(--color-white));
+}
+
+.how-dimension-open.is-economics {
+  --dim-color: var(--color-economic);
+  --dim-bg: color-mix(in srgb, var(--color-economic) 16%, var(--color-white));
+}
+
+.how-dimension-open.is-social {
+  --dim-color: var(--color-social);
+  --dim-bg: color-mix(in srgb, var(--color-social) 14%, var(--color-white));
+}
+
+.how-dimension-open.is-environmental {
+  --dim-color: var(--color-environmental);
+  --dim-bg: color-mix(in srgb, var(--color-environmental) 14%, var(--color-white));
+}
+
+/* CTA Band (original clean warm style, no gradient) */
+.how-cta-band {
+  margin-top: .75rem;
+  padding: 1.6rem 1.75rem;
+  border-radius: .9rem;
+  border: .0625rem solid var(--color-border);
+  background: var(--color-surface-warm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.how-cta-copy h2 {
+  margin: 0 0 .25rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.how-cta-copy p {
+  margin: 0;
+  font-size: .875rem;
+  color: var(--color-text-muted);
+}
+
+.how-cta-buttons {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  flex-wrap: wrap;
+}
+
+.how-cta-link {
+  text-decoration: none;
+}
+
+/* Responsive */
+@media (max-width: 64rem) {
+  .how-dimensions-open {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 38rem) {
+  .how-dimensions-open {
+    grid-template-columns: 1fr;
+  }
+
+  .how-cta-buttons,
+  .how-cta-link {
+    width: 100%;
+  }
+}
+/* Responsive */
+@media (max-width: 64rem) {
+  .how-timeline::before {
+    display: none;
+  }
+
+  .how-timeline,
+  .how-dimensions-open {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 56rem) {
+  .how-data-row {
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+  }
+
+  .how-cta-band {
+    padding: 1.5rem;
+  }
+}
+
+@media (max-width: 38rem) {
+  .how-timeline,
+  .how-dimensions-open {
+    grid-template-columns: 1fr;
+  }
+
+  .how-cta-buttons,
+  .how-cta-link {
+    width: 100%;
+  }
+}

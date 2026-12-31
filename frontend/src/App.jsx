@@ -18,6 +18,8 @@ import { WizardProvider, useWizard } from "./context/WizardContext";
 import SimulationsResultsPage from "./pages/SimulationsResultsPage";
 import SimulationProgressPage from "./pages/SimulationProgressPage";
 import LoginPage from "./pages/LoginPage";
+import ContactPage from "./pages/ContactPage";
+import HowItWorksPage from "./pages/HowItWorksPage";
 
 function RequireAuth({ user }) {
   const location = useLocation();
@@ -64,9 +66,9 @@ export default function App() {
         <Route element={<SiteLayout user={user} onLogout={handleLogout} />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage onLoginSuccess={setUser} />} />
-          <Route path="/how-it-works" element={<Placeholder title="How It Works" />} />
+          <Route path="/how-it-works" element={<HowItWorksPage />} />
           <Route path="/examples" element={<Placeholder title="Examples" />} />
-          <Route path="/contact" element={<Placeholder title="Contact" />} />
+          <Route path="/contact" element={<ContactPage />} />
 
           <Route element={<RequireAuth user={user} />}>
             <Route path="/configure/data" element={<DataStartPage />} />
