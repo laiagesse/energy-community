@@ -9745,3 +9745,102 @@ Login
     width: 100%;
   }
 }
+
+/* ==========================================================================
+   CONTACT PAGE
+   ========================================================================== */
+.contact-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+  align-items: start;
+}
+
+.contact-title {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.contact-title svg {
+  color: var(--color-primary);
+}
+
+.contact-text {
+  margin: .5rem 0 1rem;
+  color: var(--color-text-muted);
+  font-size: .875rem;
+  line-height: 1.55;
+}
+
+.contact-email-img {
+  display: block;
+  width: 100%;
+  max-width: 13rem;
+  height: auto;
+}
+
+[data-theme="dark"] .contact-email-img {
+  filter: invert(1);
+}
+
+.contact-resources ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: .0625rem solid var(--color-border);
+}
+
+.contact-resources li {
+  border-bottom: .0625rem solid var(--color-border);
+}
+
+.contact-quick-link {
+  display: flex;
+  align-items: center;
+  gap: .875rem;
+  padding: 1rem .5rem;
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background-color .15s ease;
+}
+
+.contact-quick-link svg {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+
+.contact-quick-link span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+}
+
+.contact-quick-link strong {
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.contact-quick-link small {
+  color: var(--color-text-muted);
+  font-size: .8rem;
+}
+
+.contact-quick-link:hover {
+  background: var(--color-surface-header);
+}
+
+.contact-quick-link:focus-visible {
+  outline: .1875rem solid var(--color-primary);
+  outline-offset: .125rem;
+}
+
+@media (max-width: 52rem) {
+  .contact-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
