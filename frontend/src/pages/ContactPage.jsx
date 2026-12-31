@@ -1,17 +1,17 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, BookOpen, FileText, Mail } from "lucide-react";
+import { ArrowRight, BookOpen, Info, Mail } from "lucide-react";
 import mailImg from "../assets/email.png";
 
 const resources = [
   {
     to: "/how-it-works",
-    icon: BookOpen,
+    icon: Info,
     title: "How It Works",
     description: "How simulations are configured and evaluated.",
   },
   {
     to: "/examples",
-    icon: FileText,
+    icon: BookOpen,
     title: "Manual",
     description: "Guidance on using the tool.",
   },
