@@ -982,7 +982,12 @@ export default function CommunityResultsPage() {
                 description={t("results.community.carbonPaybackDesc")}
                 value={
                   kpis.carbonPaybackTime?.value != null
-                    ? formatYears(kpis.carbonPaybackTime.value / 12, lang)
+                    ? formatYears(
+                        period === "annual"
+                          ? kpis.carbonPaybackTime.value
+                          : kpis.carbonPaybackTime.value / 12,
+                        lang
+                      )
                     : "—"
                 }
                 info={t("kpis.carbonPaybackTime.info")}

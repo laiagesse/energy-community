@@ -208,7 +208,7 @@ export const communityKpiSections = [
         unit: "years",
         direction: "lower",
         format: "years",
-        alwaysInMonths: true,
+        monthsWhenSubAnnual: true,
       },
     ],
   },
