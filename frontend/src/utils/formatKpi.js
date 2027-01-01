@@ -180,8 +180,8 @@ export function formatKpiValue(value, key, period, lang) {
   const isFractionalPercentage =
     PERCENTAGE_KPIS.has(key) && !ALREADY_SCALED_PERCENTAGE_KPIS.has(key);
   const shouldConvertPaybackToYears =
-    CARBON_PAYBACK_KPIS.has(key) ||
-    (FINANCIAL_PAYBACK_KPIS.has(key) && period !== "annual");
+    (CARBON_PAYBACK_KPIS.has(key) || FINANCIAL_PAYBACK_KPIS.has(key)) &&
+    period !== "annual";
 
   const displayValue =
     isFractionalPercentage || key === "selfSufficiencyGap"
