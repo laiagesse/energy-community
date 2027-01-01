@@ -16,7 +16,6 @@ import HomePage from "./pages/HomePage";
 
 import { WizardProvider, useWizard } from "./context/WizardContext";
 import SimulationsResultsPage from "./pages/SimulationsResultsPage";
-import SimulationProgressPage from "./pages/SimulationProgressPage";
 import LoginPage from "./pages/LoginPage";
 import ContactPage from "./pages/ContactPage";
 import HowItWorksPage from "./pages/HowItWorksPage";
@@ -83,7 +82,6 @@ export default function App() {
               <Route path="/configure/review" element={<ReviewPage />} />
             </Route>
 
-            <Route path="/simulation/:simulationId" element={<SimulationProgressPage />} />
             <Route path="/results" element={<SimulationsResultsPage />} />
             <Route path="/results/compare-simulations" element={<CompareSimulationsPage />} />
             <Route path="/results/community" element={<CommunityResultsPage />} />
