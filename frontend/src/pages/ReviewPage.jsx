@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { Lock, Pencil, Sun, Wind, BatteryCharging } from "lucide-react";
 import { useWizard } from "../context/WizardContext";
 import {
@@ -11,59 +12,12 @@ import {
 import StepProgress from "../components/StepProgress";
 import { api } from "../api/api";
 
-const MONTHS = [
-  { id: "january", short: "Jan", label: "January" },
-  { id: "february", short: "Feb", label: "February" },
-  { id: "march", short: "Mar", label: "March" },
-  { id: "april", short: "Apr", label: "April" },
-  { id: "may", short: "May", label: "May" },
-  { id: "june", short: "Jun", label: "June" },
-  { id: "july", short: "Jul", label: "July" },
-  { id: "august", short: "Aug", label: "August" },
-  { id: "september", short: "Sep", label: "September" },
-  { id: "october", short: "Oct", label: "October" },
-  { id: "november", short: "Nov", label: "November" },
-  { id: "december", short: "Dec", label: "December" },
+const MONTH_IDS = [
+  "january", "february", "march", "april", "may", "june",
+  "july", "august", "september", "october", "november", "december",
 ];
 
-const MONTH_ORDER = MONTHS.map((m) => m.id);
-
 const P2P_RULE_ORDER = ["market", "one-price", "social", "environmental"];
-
-const RULE_LABELS = {
-  market: "Market price",
-  "one-price": "Single price",
-  social: "Social priority",
-  environmental: "Environmental priority",
-};
-
-const CONSUMPTION_PROFILE_LABELS = {
-  working_couple_2: "Working couple · 2 people",
-  family_3_children_5: "Family with 3 children · 5 people",
-  couple_child_grandparents_5: "Couple, 1 child and 2 grandparents · 5 people",
-  single_retiree_1: "Single retiree · 1 person",
-  retired_couple_2: "Retired couple · 2 people",
-};
-
-function formatConsumption(consumption) {
-  if (consumption?.source === "profile") {
-    return CONSUMPTION_PROFILE_LABELS[consumption.profileId] || "Profile not selected";
-  }
-  if (consumption?.source === "file") {
-    return consumption.file?.name || "No file selected";
-  }
-  return "Pending";
-}
-
-function formatTariff(tariff) {
-  return (
-    {
-      fixed: "Fixed",
-      time_of_use: "Time-of-use",
-      dynamic: "Dynamic",
-    }[tariff?.type] || "Not configured"
-  );
-}
 
 function formatDuration(totalMinutes) {
   if (totalMinutes === 0) return "0 min";
@@ -74,6 +28,7 @@ function formatDuration(totalMinutes) {
 }
 
 export default function ReviewPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   const {
@@ -91,7 +46,7 @@ export default function ReviewPage() {
 
   const selectedMonthsSet = new Set(alternatives?.selectedMonths ?? []);
   const orderedMonths = [...selectedMonthsSet].sort(
-    (a, b) => MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b)
+    (a, b) => MONTH_IDS.indexOf(a) - MONTH_IDS.indexOf(b)
   );
 
   const rawSelectedP2P = alternatives?.selectedP2P ?? [];
@@ -107,24 +62,41 @@ export default function ReviewPage() {
     return P2P_RULE_ORDER.indexOf(a) - P2P_RULE_ORDER.indexOf(b);
   });
 
-  const simulations = orderedMonths.length * orderedSelectedP2P.length;
-  const estimatedMinutes = simulations * 2;
-  const canRun = prosumers.length > 0 && simulations > 0;
+  const scenariosCount = orderedMonths.length * orderedSelectedP2P.length;
+  const estimatedMinutes = scenariosCount * 2;
+  const canRun = prosumers.length > 0 && scenariosCount > 0;
 
   const isDefaultData = (data.source || "example") === "example";
   const solarDatasetLabel = isDefaultData
-    ? "Default"
-    : data.solarFile?.name || "No file uploaded";
+    ? t("wizard.review.defaultLabel")
+    : data.solarFile?.name || t("wizard.review.noFileUploaded");
   const windDatasetLabel = isDefaultData
-    ? "Default"
-    : data.windFile?.name || "No file uploaded";
+    ? t("wizard.review.defaultLabel")
+    : data.windFile?.name || t("wizard.review.noFileUploaded");
+
+  const formatConsumption = (consumption) => {
+    if (consumption?.source === "profile") {
+      return consumption.profileId
+        ? t(`profiles.${consumption.profileId}`, { defaultValue: t("wizard.review.profileNotSelected") })
+        : t("wizard.review.profileNotSelected");
+    }
+    if (consumption?.source === "file") {
+      return consumption.file?.name || t("wizard.prosumers.noFileSelected");
+    }
+    return t("wizard.review.pending");
+  };
+
+  const formatTariff = (tariff) => {
+    if (!tariff?.type) return t("tariffs.notConfigured");
+    return t(`tariffs.${tariff.type}.label`, { defaultValue: t("tariffs.notConfigured") });
+  };
 
   const simulate = async () => {
     if (!canRun) {
       setSubmitError(
         prosumers.length === 0
-          ? "Add at least one prosumer before running the simulation."
-          : "Select at least one month and sharing rule before running."
+          ? t("wizard.review.errorNoProsumers")
+          : t("wizard.review.errorNoScenarios")
       );
       return false;
     }
@@ -157,30 +129,30 @@ export default function ReviewPage() {
     <main className="page-width review-page">
       <DataHeader
         step={5}
-        title="Review and run"
-        description="Check the summary of everything you have configured before launching the simulation."
+        title={t("wizard.review.title")}
+        description={t("wizard.review.description")}
       />
       <StepProgress current={5} />
 
       <div className="review-top-grid">
         <SectionCard
-          title="Simulation identification"
-          description="Give this run a recognizable name to find it easily in the results selector."
+          title={t("wizard.review.idTitle")}
+          description={t("wizard.review.idDesc")}
         >
           <div className="wizard-fields one-col">
             <Field
-              label="Simulation name"
+              label={t("wizard.review.simName")}
               type="text"
               value={simulationName ?? ""}
               onChange={setSimulationName}
-              placeholder="e.g. Barcelona community"
+              placeholder={t("wizard.review.simNamePlaceholder")}
             />
           </div>
         </SectionCard>
 
         <SectionCard
-          title="Data"
-          description="Renewable generation input series."
+          title={t("steps.data")}
+          description={t("wizard.review.dataDesc")}
           action={
             <button
               type="button"
@@ -188,7 +160,7 @@ export default function ReviewPage() {
               onClick={() => navigate("/configure/data")}
             >
               <Pencil size={14} />
-              Edit
+              {t("common.edit")}
             </button>
           }
         >
@@ -196,7 +168,7 @@ export default function ReviewPage() {
             <div className="review-data-item">
               <dt>
                 <Sun size={15} aria-hidden="true" />
-                <span>Solar production</span>
+                <span>{t("wizard.review.solarProduction")}</span>
               </dt>
               <dd className={!isDefaultData && !data.solarFile ? "is-missing" : ""}>
                 {solarDatasetLabel}
@@ -205,7 +177,7 @@ export default function ReviewPage() {
             <div className="review-data-item">
               <dt>
                 <Wind size={15} aria-hidden="true" />
-                <span>Wind production</span>
+                <span>{t("wizard.review.windProduction")}</span>
               </dt>
               <dd className={!isDefaultData && !data.windFile ? "is-missing" : ""}>
                 {windDatasetLabel}
@@ -216,8 +188,8 @@ export default function ReviewPage() {
       </div>
 
       <SectionCard
-        title="Community"
-        description="Shared installations, investment parameters and baseline trading rule."
+        title={t("steps.community")}
+        description={t("wizard.review.communityDesc")}
         action={
           <button
             type="button"
@@ -225,14 +197,14 @@ export default function ReviewPage() {
             onClick={() => navigate("/configure/community")}
           >
             <Pencil size={14} />
-            Edit
+            {t("common.edit")}
           </button>
         }
       >
         <div className="review-assets-grid">
           <div className="review-asset-box">
             <div className="review-asset-head">
-              <span className="review-asset-name">Solar PV</span>
+              <span className="review-asset-name">{t("common.solarPv")}</span>
               <Sun size={15} aria-hidden="true" />
             </div>
             <strong className="review-asset-capacity">
@@ -240,19 +212,19 @@ export default function ReviewPage() {
             </strong>
             <dl className="review-asset-specs">
               <div>
-                <dt>Investment cost</dt>
+                <dt>{t("wizard.review.investmentCost")}</dt>
                 <dd>{community.pvCost ? `${community.pvCost} €/kW` : "—"}</dd>
               </div>
               <div>
-                <dt>Lifespan</dt>
-                <dd>{community.pvLife ? `${community.pvLife} years` : "—"}</dd>
+                <dt>{t("wizard.review.lifespan")}</dt>
+                <dd>{community.pvLife ? `${community.pvLife} ${t("common.years")}` : "—"}</dd>
               </div>
             </dl>
           </div>
 
           <div className="review-asset-box">
             <div className="review-asset-head">
-              <span className="review-asset-name">Wind</span>
+              <span className="review-asset-name">{t("common.wind")}</span>
               <Wind size={15} aria-hidden="true" />
             </div>
             <strong className="review-asset-capacity">
@@ -260,19 +232,19 @@ export default function ReviewPage() {
             </strong>
             <dl className="review-asset-specs">
               <div>
-                <dt>Investment cost</dt>
+                <dt>{t("wizard.review.investmentCost")}</dt>
                 <dd>{community.windCost ? `${community.windCost} €/kW` : "—"}</dd>
               </div>
               <div>
-                <dt>Lifespan</dt>
-                <dd>{community.windLife ? `${community.windLife} years` : "—"}</dd>
+                <dt>{t("wizard.review.lifespan")}</dt>
+                <dd>{community.windLife ? `${community.windLife} ${t("common.years")}` : "—"}</dd>
               </div>
             </dl>
           </div>
 
           <div className="review-asset-box">
             <div className="review-asset-head">
-              <span className="review-asset-name">Battery storage</span>
+              <span className="review-asset-name">{t("common.batteryStorage")}</span>
               <BatteryCharging size={15} aria-hidden="true" />
             </div>
             <strong className="review-asset-capacity">
@@ -280,15 +252,15 @@ export default function ReviewPage() {
             </strong>
             <dl className="review-asset-specs">
               <div>
-                <dt>Investment cost</dt>
+                <dt>{t("wizard.review.investmentCost")}</dt>
                 <dd>
                   {community.batteryCost ? `${community.batteryCost} €/kWh` : "—"}
                 </dd>
               </div>
               <div>
-                <dt>Lifespan</dt>
+                <dt>{t("wizard.review.lifespan")}</dt>
                 <dd>
-                  {community.batteryLife ? `${community.batteryLife} years` : "—"}
+                  {community.batteryLife ? `${community.batteryLife} ${t("common.years")}` : "—"}
                 </dd>
               </div>
             </dl>
@@ -297,11 +269,15 @@ export default function ReviewPage() {
 
         <dl className="review-community-params">
           <div>
-            <dt>Baseline sharing rule</dt>
-            <dd>{communityRule ? RULE_LABELS[communityRule] || communityRule : "—"}</dd>
+            <dt>{t("wizard.review.baselineRule")}</dt>
+            <dd>
+              {communityRule
+                ? t(`rules.${communityRule}.label`, { defaultValue: communityRule })
+                : "—"}
+            </dd>
           </div>
           <div>
-            <dt>Battery charging threshold</dt>
+            <dt>{t("wizard.review.batteryThreshold")}</dt>
             <dd>
               {community.batteryChargePrice
                 ? `${community.batteryChargePrice} €/kWh`
@@ -312,8 +288,8 @@ export default function ReviewPage() {
       </SectionCard>
 
       <SectionCard
-        title={`Prosumers (${prosumers.length})`}
-        description="Community participants, allocation coefficients, installations and electricity tariffs."
+        title={t("wizard.review.prosumersTitle", { count: prosumers.length })}
+        description={t("wizard.review.prosumersDesc")}
         action={
           <button
             type="button"
@@ -321,14 +297,12 @@ export default function ReviewPage() {
             onClick={() => navigate("/configure/prosumers")}
           >
             <Pencil size={14} />
-            Edit
+            {t("common.edit")}
           </button>
         }
       >
         {prosumers.length === 0 ? (
-          <p className="review-empty-note">
-            No prosumers configured yet. Edit Step 3 to add community members.
-          </p>
+          <p className="review-empty-note">{t("wizard.review.noProsumers")}</p>
         ) : (
           <div className="table-scroll prosumer-table-scroll">
             <table className="wizard-table prosumer-editable-table review-prosumers-table">
@@ -336,37 +310,37 @@ export default function ReviewPage() {
                 <tr>
                   <th>
                     <div className="table-sort-heading">
-                      <span>ID</span>
+                      <span>{t("wizard.prosumers.columns.id")}</span>
                     </div>
                   </th>
                   <th>
                     <div className="table-sort-heading">
-                      <span>SHARE (α)</span>
+                      <span>{t("wizard.prosumers.columns.alpha")}</span>
                     </div>
                   </th>
                   <th>
                     <div className="table-sort-heading">
-                      <span>CONSUMPTION</span>
+                      <span>{t("wizard.prosumers.columns.consumption")}</span>
                     </div>
                   </th>
                   <th>
                     <div className="table-sort-heading">
-                      <span>PV [kW]</span>
+                      <span>{t("wizard.prosumers.columns.pv")}</span>
                     </div>
                   </th>
                   <th>
                     <div className="table-sort-heading">
-                      <span>WIND [kW]</span>
+                      <span>{t("wizard.prosumers.columns.wind")}</span>
                     </div>
                   </th>
                   <th>
                     <div className="table-sort-heading">
-                      <span>BATTERY [kWh]</span>
+                      <span>{t("wizard.prosumers.columns.battery")}</span>
                     </div>
                   </th>
                   <th>
                     <div className="table-sort-heading">
-                      <span>TARIFF</span>
+                      <span>{t("wizard.prosumers.columns.tariff")}</span>
                     </div>
                   </th>
                 </tr>
@@ -375,7 +349,7 @@ export default function ReviewPage() {
                 {prosumers.map((prosumer) => {
                   const fileConsumption = prosumer.consumption?.source === "file";
                   return (
-                    <tr key={prosumer.id}>
+                    <tr key={prosumer.uid || prosumer.id}>
                       <td>
                         <span className="review-prosumer-id">{prosumer.id}</span>
                       </td>
@@ -415,8 +389,8 @@ export default function ReviewPage() {
       </SectionCard>
 
       <SectionCard
-        title="Scenarios"
-        description="Evaluation period and energy-sharing rules to compare in the simulation."
+        title={t("steps.scenarios")}
+        description={t("wizard.review.scenariosDesc")}
         action={
           <button
             type="button"
@@ -424,31 +398,33 @@ export default function ReviewPage() {
             onClick={() => navigate("/configure/alternatives")}
           >
             <Pencil size={14} />
-            Edit
+            {t("common.edit")}
           </button>
         }
       >
         <div className="review-scenarios-layout">
           <div className="review-scenario-block">
             <div className="review-scenario-head">
-              <span>Evaluation months</span>
-              <strong>{orderedMonths.length} of 12 selected</strong>
+              <span>{t("wizard.alternatives.monthsTitle")}</span>
+              <strong>
+                {t("wizard.review.selectedOf", { count: orderedMonths.length, total: 12 })}
+              </strong>
             </div>
             <div
               className="review-month-strip"
               role="list"
-              aria-label="Selected evaluation months"
+              aria-label={t("wizard.alternatives.monthsTitle")}
             >
-              {MONTHS.map((m) => {
-                const active = selectedMonthsSet.has(m.id);
+              {MONTH_IDS.map((monthId) => {
+                const active = selectedMonthsSet.has(monthId);
                 return (
                   <div
-                    key={m.id}
+                    key={monthId}
                     role="listitem"
                     className={`review-month-cell ${active ? "is-active" : ""}`}
-                    title={`${m.label}: ${active ? "Included" : "Excluded"}`}
+                    title={`${t(`months.${monthId}`)}: ${active ? t("wizard.review.included") : t("wizard.review.excluded")}`}
                   >
-                    {m.short}
+                    {t(`months.short.${monthId}`)}
                   </div>
                 );
               })}
@@ -457,8 +433,10 @@ export default function ReviewPage() {
 
           <div className="review-scenario-block">
             <div className="review-scenario-head">
-              <span>Energy sharing rules</span>
-              <strong>{orderedSelectedP2P.length} of 4 selected</strong>
+              <span>{t("common.sharingRules")}</span>
+              <strong>
+                {t("wizard.review.selectedOf", { count: orderedSelectedP2P.length, total: 4 })}
+              </strong>
             </div>
             {orderedSelectedP2P.length > 0 ? (
               <div className="review-rules-list">
@@ -466,11 +444,11 @@ export default function ReviewPage() {
                   const isBaseline = ruleId === communityRule;
                   return (
                     <div key={ruleId} className="review-rule-row">
-                      <span>{RULE_LABELS[ruleId] || ruleId}</span>
+                      <span>{t(`rules.${ruleId}.label`, { defaultValue: ruleId })}</span>
                       {isBaseline && (
                         <span className="baseline-badge">
                           <Lock size={11} aria-hidden="true" />
-                          Baseline
+                          {t("common.baseline")}
                         </span>
                       )}
                     </div>
@@ -478,7 +456,7 @@ export default function ReviewPage() {
                 })}
               </div>
             ) : (
-              <p className="review-empty-note">No sharing rules selected</p>
+              <p className="review-empty-note">{t("wizard.review.noRulesSelected")}</p>
             )}
           </div>
         </div>
@@ -486,39 +464,47 @@ export default function ReviewPage() {
 
       <section
         className="review-run-summary"
-        aria-label="Simulation execution summary"
+        aria-label={t("wizard.review.summaryAria")}
       >
         <div className="review-run-metric">
-          <span className="review-run-label">Community size</span>
+          <span className="review-run-label">{t("wizard.review.communitySize")}</span>
           <div className="review-run-value">
             <strong>{prosumers.length}</strong>
-            <span>{prosumers.length === 1 ? "prosumer" : "prosumers"}</span>
+            <span>
+              {prosumers.length === 1
+                ? t("wizard.review.prosumerSingular")
+                : t("wizard.review.prosumerPlural")}
+            </span>
           </div>
         </div>
 
         <div className="review-run-metric">
-          <span className="review-run-label">Evaluation months</span>
+          <span className="review-run-label">{t("wizard.alternatives.monthsTitle")}</span>
           <div className="review-run-value">
             <strong>{orderedMonths.length}</strong>
-            <span>of 12 months</span>
+            <span>{t("wizard.alternatives.ofMonths", { total: 12 })}</span>
           </div>
         </div>
 
         <div className="review-run-metric">
-          <span className="review-run-label">Sharing rules</span>
+          <span className="review-run-label">{t("common.sharingRules")}</span>
           <div className="review-run-value">
             <strong>{orderedSelectedP2P.length}</strong>
             <span>
-              {orderedSelectedP2P.length === 1 ? "rule" : "rules"} compared
+              {orderedSelectedP2P.length === 1
+                ? t("wizard.review.ruleSingular")
+                : t("wizard.review.rulePlural")}
             </span>
           </div>
         </div>
 
         <div className="review-run-metric is-highlight">
-          <span className="review-run-label">Total scenarios</span>
+          <span className="review-run-label">{t("wizard.review.totalScenarios")}</span>
           <div className="review-run-value">
-            <strong>{simulations}</strong>
-            <span>~{formatDuration(estimatedMinutes)} est.</span>
+            <strong>{scenariosCount}</strong>
+            <span>
+              {t("wizard.review.estSuffix", { time: formatDuration(estimatedMinutes) })}
+            </span>
           </div>
         </div>
       </section>
@@ -532,14 +518,12 @@ export default function ReviewPage() {
       <DataFooter
         step={5}
         status={
-          canRun ? "Ready to run the simulation" : "Configuration incomplete"
+          canRun
+            ? t("wizard.review.readyStatus")
+            : t("wizard.review.incompleteStatus")
         }
-        detail={
-          simulations === 1
-            ? "1 scenario configured"
-            : `${simulations} scenarios configured`
-        }
-        nextLabel={submitting ? "Starting…" : "Simulate community"}
+        detail={t("wizard.alternatives.configured", { count: scenariosCount })}
+        nextLabel={submitting ? t("wizard.review.starting") : t("wizard.review.runButton")}
         previousTo="/configure/alternatives"
         onNext={simulate}
         disabled={submitting || !canRun}

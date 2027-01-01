@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { Search, X, ChevronDown, ChevronUp } from "lucide-react";
 import ResultsTabs from "../components/ResultsTabs";
 import ResultsPageHeader from "../components/ResultsPageHeader";
@@ -7,13 +8,13 @@ import SectionHeading from "../components/SectionHeading";
 import KpiTable from "../components/KpiTable";
 import KpiChartExplorer from "../components/KpiChartExplorer";
 import { api } from "../api/api";
-import { PROSUMER_COLUMNS, PROSUMER_SECTIONS } from "../utils/prosumerKpiMeta";
+import { PROSUMER_COLUMN_KEYS, PROSUMER_SECTIONS } from "../utils/prosumerKpiMeta";
 
 const COVERAGE_KEYS = ["selfSufficiency", "gridDependency"];
 
 const SECTION_COLORS = {
   energy: "var(--color-energy)",
-  economics: "var(--color-economic)",
+  economic: "var(--color-economic)",
   social: "var(--color-social)",
   environmental: "var(--color-environmental)",
 };
@@ -45,6 +46,7 @@ function sortProsumerRows(rows, sort) {
 }
 
 export default function ProsumerResultsPage() {
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const simulationId = searchParams.get("simulation");
@@ -76,7 +78,7 @@ export default function ProsumerResultsPage() {
           setResolvedSimulationId("");
           setExperiments([]);
           setAlternative("");
-          setError("No simulation selected.");
+          setError("results.errors.noSimulation");
           return;
         }
         const data = await api.getExperiments(simulationId);
@@ -196,18 +198,12 @@ export default function ProsumerResultsPage() {
         const bothSelected = COVERAGE_KEYS.every((item) => currentKeys.includes(item));
         const newKeys = bothSelected
           ? currentKeys.filter((item) => !COVERAGE_KEYS.includes(item))
-          : [
-              ...currentKeys,
-              ...COVERAGE_KEYS.filter((item) => !currentKeys.includes(item)),
-            ];
+          : [...currentKeys, ...COVERAGE_KEYS.filter((item) => !currentKeys.includes(item))];
         return { ...current, [sectionId]: newKeys };
       }
 
       if (currentKeys.includes(key)) {
-        return {
-          ...current,
-          [sectionId]: currentKeys.filter((item) => item !== key),
-        };
+        return { ...current, [sectionId]: currentKeys.filter((item) => item !== key) };
       }
 
       return { ...current, [sectionId]: [...currentKeys, key] };
@@ -228,22 +224,24 @@ export default function ProsumerResultsPage() {
     navigate(`/results/prosumer-detail?${params.toString()}`);
   };
 
+  const renderedError = error ? (error.startsWith("results.") ? t(error) : error) : null;
+
   if (loadingExperiments) {
     return (
       <main className="page-width results-page prosumer-results-page">
         <div className="results-status" role="status">
           <span className="results-status-spinner" aria-hidden="true" />
-          <span>Loading experiments...</span>
+          <span>{t("results.loading.scenarios")}</span>
         </div>
       </main>
     );
   }
 
-  if (error && !experiments.length) {
+  if (renderedError && !experiments.length) {
     return (
       <main className="page-width results-page prosumer-results-page">
         <p className="results-error" role="alert">
-          Error: {error}
+          {renderedError}
         </p>
       </main>
     );
@@ -253,7 +251,7 @@ export default function ProsumerResultsPage() {
     return (
       <main className="page-width results-page prosumer-results-page">
         <div className="results-status">
-          <span>No experiments available for this simulation.</span>
+          <span>{t("results.errors.noScenarios")}</span>
         </div>
       </main>
     );
@@ -277,20 +275,20 @@ export default function ProsumerResultsPage() {
       {loadingResults && !prosumerData ? (
         <div className="results-status" role="status">
           <span className="results-status-spinner" aria-hidden="true" />
-          <span>Loading prosumer results...</span>
+          <span>{t("results.loading.prosumerResults")}</span>
         </div>
-      ) : error && !prosumerData ? (
+      ) : renderedError && !prosumerData ? (
         <p className="results-error" role="alert">
-          Error: {error}
+          {renderedError}
         </p>
       ) : !prosumerData ? (
         <div className="results-status">
-          <span>No prosumer results available.</span>
+          <span>{t("results.errors.noProsumerResults")}</span>
         </div>
       ) : (
         <div className={loadingResults ? "prosumer-content is-reloading" : "prosumer-content"}>
-          <nav className="jump-links" aria-label="Jump to section">
-            <span>Go to</span>
+          <nav className="jump-links" aria-label={t("common.goTo")}>
+            <span>{t("common.goTo")}</span>
             {PROSUMER_SECTIONS.map((section) => {
               const sectionColor = SECTION_COLORS[section.id] || section.color;
               return (
@@ -303,28 +301,30 @@ export default function ProsumerResultsPage() {
                   }
                 >
                   <i style={{ backgroundColor: sectionColor }} aria-hidden="true" />
-                  <span>{section.title}</span>
+                  <span>{t(section.titleKey)}</span>
                 </button>
               );
             })}
             {loadingResults && (
               <span className="prosumer-reloading-badge" role="status">
-                Updating…
+                {t("common.updating")}
               </span>
             )}
           </nav>
 
           <p className="prosumer-table-intro">
-            Select the chart icon in any indicator column to compare prosumers visually, or click a
-            prosumer name to open its full breakdown in <strong>Prosumer details</strong>.
+            <Trans i18nKey="results.prosumers.intro" components={{ strong: <strong /> }} />
           </p>
 
-          <section className="prosumer-selector" aria-label="Filter prosumers">
+          <section className="prosumer-selector" aria-label={t("results.prosumers.filterTitle")}>
             <div className="prosumer-selector-header">
               <div className="prosumer-selector-title">
-                <strong>Filter prosumers</strong>
+                <strong>{t("results.prosumers.filterTitle")}</strong>
                 <span className="prosumer-selector-count">
-                  {activeProsumerNames.length} of {prosumerNames.length} selected
+                  {t("wizard.review.selectedOf", {
+                    count: activeProsumerNames.length,
+                    total: prosumerNames.length,
+                  })}
                 </span>
               </div>
 
@@ -334,7 +334,7 @@ export default function ProsumerResultsPage() {
                 onClick={() => setSelectorOpen((open) => !open)}
                 aria-expanded={selectorOpen}
               >
-                <span>{selectorOpen ? "Hide" : "Show"}</span>
+                <span>{selectorOpen ? t("common.hide") : t("common.show")}</span>
                 {selectorOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
               </button>
             </div>
@@ -346,8 +346,8 @@ export default function ProsumerResultsPage() {
                     <Search size={14} className="prosumer-search-icon" aria-hidden="true" />
                     <input
                       type="text"
-                      aria-label="Search for a prosumer"
-                      placeholder="Search for a prosumer..."
+                      aria-label={t("results.prosumers.searchAria")}
+                      placeholder={t("results.prosumers.searchPlaceholder")}
                       value={prosumerSearch}
                       onChange={(event) => setProsumerSearch(event.target.value)}
                     />
@@ -356,7 +356,7 @@ export default function ProsumerResultsPage() {
                         type="button"
                         className="prosumer-search-clear"
                         onClick={() => setProsumerSearch("")}
-                        aria-label="Clear search"
+                        aria-label={t("common.clearSearch")}
                       >
                         <X size={13} />
                       </button>
@@ -369,7 +369,7 @@ export default function ProsumerResultsPage() {
                       onClick={() => setSelectedProsumerNames(prosumerNames)}
                       disabled={activeProsumerNames.length === prosumerNames.length}
                     >
-                      Select all
+                      {t("common.selectAll")}
                     </button>
                     <span className="quiet-toggle-sep" aria-hidden="true">
                       |
@@ -379,7 +379,7 @@ export default function ProsumerResultsPage() {
                       onClick={() => setSelectedProsumerNames([])}
                       disabled={activeProsumerNames.length === 0}
                     >
-                      Deselect all
+                      {t("common.deselectAll")}
                     </button>
                   </div>
                 </div>
@@ -398,7 +398,7 @@ export default function ProsumerResultsPage() {
                     ))
                   ) : (
                     <p className="prosumer-selector-empty">
-                      No prosumers match "{prosumerSearch}".
+                      {t("results.prosumers.noMatches", { query: prosumerSearch })}
                     </p>
                   )}
                 </div>
@@ -408,21 +408,23 @@ export default function ProsumerResultsPage() {
 
           {activeProsumerNames.length === 0 ? (
             <div className="result-card prosumer-empty-selection">
-              <p>No prosumers selected. Select at least one prosumer above to display indicators.</p>
+              <p>{t("results.prosumers.noneSelected")}</p>
               <button
                 type="button"
                 className="button-secondary"
                 onClick={() => setSelectedProsumerNames(prosumerNames)}
               >
-                Select all prosumers
+                {t("results.prosumers.selectAllProsumers")}
               </button>
             </div>
           ) : (
             PROSUMER_SECTIONS.map((section) => {
+              const sectionTitle = t(section.titleKey);
               const sectionColor = SECTION_COLORS[section.id] || section.color;
-              const sectionColumns = PROSUMER_COLUMNS[section.id].map(([key, label]) => ({
+              const sectionColumns = PROSUMER_COLUMN_KEYS[section.id].map((key) => ({
                 key,
-                label,
+                label: t(`kpis.${key}.label`),
+                info: key === "prosumer" ? undefined : t(`kpis.${key}.info`),
               }));
               const sectionSelected = selectedKpis[section.id] ?? [];
               const sectionSort = sectionSorts[section.id] ?? { key: null, direction: "asc" };
@@ -436,8 +438,8 @@ export default function ProsumerResultsPage() {
                   style={{ "--section-color": sectionColor }}
                 >
                   <SectionHeading
-                    title={section.title}
-                    description={section.description}
+                    title={sectionTitle}
+                    description={section.descriptionKey ? t(section.descriptionKey) : undefined}
                     color={sectionColor}
                   />
                   <KpiTable
@@ -445,7 +447,7 @@ export default function ProsumerResultsPage() {
                     rows={sortedRows}
                     sort={sectionSort}
                     onSortChange={(sort) => handleSectionSort(section.id, sort)}
-                    label={`${section.title} by prosumer`}
+                    label={t("results.prosumers.tableLabel", { section: sectionTitle })}
                     selectedKpis={sectionSelected}
                     onKpiToggle={(key) => handleKpiToggle(section.id, key)}
                     onProsumerClick={openProsumer}

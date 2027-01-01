@@ -1,6 +1,9 @@
+import { useTranslation } from "react-i18next";
 import { formatKpiValue } from "../utils/formatKpi";
+import KpiTooltip from "./KpiTooltip";
 
-export function SortableTh({ label, sortKey, sort, onSortChange, extraControl }) {
+export function SortableTh({ label, sortKey, sort, onSortChange, extraControl, info }) {
+  const { t } = useTranslation();
   const isAscending = sort?.key === sortKey && sort?.direction === "asc";
   const isDescending = sort?.key === sortKey && sort?.direction === "desc";
 
@@ -15,14 +18,14 @@ export function SortableTh({ label, sortKey, sort, onSortChange, extraControl })
       }
     >
       <div className="table-sort-heading kpi-table-heading">
-        <span>{label}</span>
+        {info ? <KpiTooltip content={info}>{label}</KpiTooltip> : <span>{label}</span>}
 
-        <span className="table-sort-triangles" aria-label={`Sort ${label}`}>
+        <span className="table-sort-triangles" aria-label={label}>
           <button
             type="button"
             className={`table-sort-triangle${isAscending ? " is-active" : ""}`}
-            aria-label="Sort from lowest to highest"
-            title="Sort from lowest to highest"
+            aria-label={t("results.prosumers.sortAsc")}
+            title={t("results.prosumers.sortAsc")}
             aria-pressed={isAscending}
             onClick={() => onSortChange?.({ key: sortKey, direction: "asc" })}
           >
@@ -31,8 +34,8 @@ export function SortableTh({ label, sortKey, sort, onSortChange, extraControl })
           <button
             type="button"
             className={`table-sort-triangle${isDescending ? " is-active" : ""}`}
-            aria-label="Sort from highest to lowest"
-            title="Sort from highest to lowest"
+            aria-label={t("results.prosumers.sortDesc")}
+            title={t("results.prosumers.sortDesc")}
             aria-pressed={isDescending}
             onClick={() => onSortChange?.({ key: sortKey, direction: "desc" })}
           >
@@ -57,6 +60,8 @@ export default function KpiTable({
   onProsumerClick,
   period,
 }) {
+  const { t, i18n } = useTranslation();
+
   return (
     <div className="kpi-table-scroll">
       <table className="kpi-table" aria-label={label}>
@@ -70,6 +75,7 @@ export default function KpiTable({
                 <SortableTh
                   key={column.key}
                   label={column.label}
+                  info={!isProsumerColumn ? column.info : undefined}
                   sortKey={column.key}
                   sort={sort}
                   onSortChange={onSortChange}
@@ -78,9 +84,9 @@ export default function KpiTable({
                       <button
                         type="button"
                         className={`kpi-chart-toggle${isChartSelected ? " is-selected" : ""}`}
-                        aria-label={`${isChartSelected ? "Remove" : "Compare"} ${column.label} in chart`}
+                        aria-label={`${column.label} · ${t("results.prosumers.compareInChart")}`}
                         aria-pressed={isChartSelected}
-                        title="Compare this indicator in a chart"
+                        title={t("results.prosumers.compareInChart")}
                         onClick={() => onKpiToggle?.(column.key)}
                       >
                         <svg viewBox="0 0 18 18" aria-hidden="true">
@@ -105,7 +111,7 @@ export default function KpiTable({
                         type="button"
                         className="prosumer-name-button"
                         onClick={() => onProsumerClick(row.prosumer)}
-                        title={`Open ${row.prosumer} details`}
+                        title={t("results.prosumers.openDetails", { name: row.prosumer })}
                       >
                         {row[column.key]}
                       </button>
@@ -113,7 +119,7 @@ export default function KpiTable({
                       row[column.key]
                     )
                   ) : (
-                    formatKpiValue(row[column.key], column.key, period)
+                    formatKpiValue(row[column.key], column.key, period, i18n.language)
                   )}
                 </td>
               ))}

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   Home,
   SlidersHorizontal,
@@ -12,34 +13,31 @@ import {
   Check,
 } from "lucide-react";
 import SiteFooter from "./SiteFooter";
-import ThemeSwitcher from "./ThemeSwitcher";
-
-const LANGUAGES = [
-  { code: "EN", label: "English" },
-  { code: "ES", label: "Español" },
-];
+import { SUPPORTED_LANGUAGES, normalizeLanguage } from "../i18n";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Home", icon: Home, end: true },
+  { to: "/", labelKey: "nav.home", icon: Home, end: true },
   {
     to: "/configure/data",
-    label: "Simulation",
+    labelKey: "nav.simulation",
     icon: SlidersHorizontal,
     matchPrefix: "/configure",
   },
-  { to: "/results", label: "Results", icon: BarChart3 },
-  { to: "/how-it-works", label: "How It Works", icon: Info },
-  { to: "/manual", label: "Manual", icon: BookOpen },
-  { to: "/contact", label: "Contact", icon: Mail },
+  { to: "/results", labelKey: "nav.results", icon: BarChart3 },
+  { to: "/how-it-works", labelKey: "nav.howItWorks", icon: Info },
+  { to: "/manual", labelKey: "nav.manual", icon: BookOpen },
+  { to: "/contact", labelKey: "nav.contact", icon: Mail },
 ];
 
 export default function SiteLayout({ user, onLogout }) {
+  const { t, i18n } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
-  const [language, setLanguage] = useState(() => {
-    const saved = localStorage.getItem("community-twin-language");
-    return LANGUAGES.some((item) => item.code === saved) ? saved : "EN";
-  });
+
+  const currentLangCode = normalizeLanguage(i18n.language);
+  const currentLang =
+    SUPPORTED_LANGUAGES.find((item) => item.code === currentLangCode) ||
+    SUPPORTED_LANGUAGES[1];
 
   const langRef = useRef(null);
   const location = useLocation();
@@ -86,9 +84,7 @@ export default function SiteLayout({ user, onLogout }) {
   }, []);
 
   const handleSelectLanguage = (code) => {
-    setLanguage(code);
-    localStorage.setItem("community-twin-language", code);
-    document.documentElement.lang = code.toLowerCase();
+    i18n.changeLanguage(code);
     setLangOpen(false);
   };
 
@@ -112,11 +108,11 @@ export default function SiteLayout({ user, onLogout }) {
         <div className="topbar">
           <NavLink to="/" className="brand" end>
             <span className="brand-icon">E</span>
-            <span>Community Twin</span>
+            <span>{t("common.brand")}</span>
           </NavLink>
 
-          <nav className="main-nav" aria-label="Main navigation">
-            {NAV_ITEMS.map(({ to, label, icon: Icon, end, matchPrefix }) => (
+          <nav className="main-nav" aria-label={t("nav.mainAria")}>
+            {NAV_ITEMS.map(({ to, labelKey, icon: Icon, end, matchPrefix }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -126,7 +122,7 @@ export default function SiteLayout({ user, onLogout }) {
                 <span className="nav-icon" aria-hidden="true">
                   <Icon size={16} strokeWidth={1.9} />
                 </span>
-                <span>{label}</span>
+                <span>{t(labelKey)}</span>
               </NavLink>
             ))}
           </nav>
@@ -136,7 +132,7 @@ export default function SiteLayout({ user, onLogout }) {
               <button
                 className={`language-button ${langOpen ? "open" : ""}`}
                 type="button"
-                aria-label="Select language"
+                aria-label={t("nav.selectLanguage")}
                 aria-haspopup="listbox"
                 aria-expanded={langOpen}
                 onClick={() => {
@@ -145,7 +141,7 @@ export default function SiteLayout({ user, onLogout }) {
                 }}
               >
                 <Globe size={14} strokeWidth={1.9} aria-hidden="true" />
-                <span>{language}</span>
+                <span>{currentLang.short}</span>
                 <ChevronDown
                   size={13}
                   strokeWidth={2}
@@ -158,10 +154,10 @@ export default function SiteLayout({ user, onLogout }) {
                 <ul
                   className="language-menu"
                   role="listbox"
-                  aria-label="Available languages"
+                  aria-label={t("nav.availableLanguages")}
                 >
-                  {LANGUAGES.map((lang) => {
-                    const isSelected = lang.code === language;
+                  {SUPPORTED_LANGUAGES.map((lang) => {
+                    const isSelected = lang.code === currentLangCode;
                     return (
                       <li key={lang.code} role="option" aria-selected={isSelected}>
                         <button
@@ -169,11 +165,11 @@ export default function SiteLayout({ user, onLogout }) {
                           className={`language-option ${isSelected ? "selected" : ""}`}
                           onClick={() => handleSelectLanguage(lang.code)}
                         >
-                          <span className="language-code">{lang.code}</span>
+                          <span className="language-code">{lang.short}</span>
                           <span className="language-name">{lang.label}</span>
                           {isSelected && (
                             <span className="language-check" aria-hidden="true">
-                              ✓
+                              <Check size={13} strokeWidth={2.5} />
                             </span>
                           )}
                         </button>
@@ -194,19 +190,19 @@ export default function SiteLayout({ user, onLogout }) {
                   className="auth-button"
                   onClick={handleSignOut}
                 >
-                  Log out
+                  {t("nav.logout")}
                 </button>
               </div>
             ) : (
               <NavLink to="/login" className="auth-button auth-button-primary">
-                Log in
+                {t("nav.login")}
               </NavLink>
             )}
 
             <button
               className={`menu-toggle ${menuOpen ? "open" : ""}`}
               type="button"
-              aria-label="Toggle navigation menu"
+              aria-label={t("nav.toggleMenu")}
               aria-expanded={menuOpen}
               onClick={() => {
                 setMenuOpen((prev) => !prev);
@@ -222,10 +218,10 @@ export default function SiteLayout({ user, onLogout }) {
 
         <nav
           className={`mobile-nav ${menuOpen ? "visible" : ""}`}
-          aria-label="Mobile navigation"
+          aria-label={t("nav.mobileAria")}
           aria-hidden={!menuOpen}
         >
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end, matchPrefix }) => (
+          {NAV_ITEMS.map(({ to, labelKey, icon: Icon, end, matchPrefix }) => (
             <NavLink
               key={to}
               to={to}
@@ -237,7 +233,7 @@ export default function SiteLayout({ user, onLogout }) {
               <span className="nav-icon" aria-hidden="true">
                 <Icon size={17} strokeWidth={1.9} />
               </span>
-              <span>{label}</span>
+              <span>{t(labelKey)}</span>
             </NavLink>
           ))}
         </nav>

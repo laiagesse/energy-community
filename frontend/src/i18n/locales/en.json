@@ -1,0 +1,920 @@
+{
+  "common": {
+    "brand": "Community Twin",
+    "eyebrowPlatform": "Energy Community Digital Twin",
+    "next": "Next",
+    "previous": "Previous",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "delete": "Delete",
+    "close": "Close",
+    "open": "Open",
+    "applyFilters": "Apply filters",
+    "selectAll": "Select all",
+    "deselectAll": "Deselect all",
+    "hide": "Hide",
+    "show": "Show",
+    "copy": "Copy",
+    "copied": "Copied",
+    "loading": "Loading...",
+    "updating": "Updating…",
+    "noData": "—",
+    "select": "Select...",
+    "fillDefaults": "Fill with default values",
+    "years": "years",
+    "months": "months",
+    "households": "households",
+    "averageHouseholds": "average households",
+    "period": "Period",
+    "annual": "Annual",
+    "month": "Month",
+    "season": "Season",
+    "baseline": "Baseline",
+    "community": "Community",
+    "inUse": "In use",
+    "sharingRule": "Energy sharing rule",
+    "sharingRules": "Energy sharing rules",
+    "changeSimulation": "Change simulation",
+    "allSimulations": "All simulations",
+    "exportExcel": "Export full simulation (.xlsx)",
+    "exporting": "Exporting...",
+    "download": "Download",
+    "moreInfo": "More information",
+    "moreInfoAbout": "More information about {{title}}",
+    "goTo": "Go to",
+    "best": "Best",
+    "ownResources": "Own resources",
+    "p2pExchange": "P2P exchange",
+    "grid": "Grid",
+    "gridExport": "Grid export",
+    "sharedSold": "Shared (sold)",
+    "receivedBought": "Received (bought)",
+    "solarPv": "Solar PV",
+    "wind": "Wind",
+    "battery": "Battery",
+    "batteryStorage": "Battery storage",
+    "total": "Total",
+    "of": "of",
+    "selected": "selected",
+    "selectedCount": "{{count}} / {{total}} selected",
+    "clearSearch": "Clear search",
+    "resetFilter": "Reset filter",
+    "keep": "Keep",
+    "processing": "Processing...",
+    "theYear": "the year",
+    "theSelectedPeriod": "the selected period",
+    "selectedPeriod": "Selected period",
+    "placeholderPage": "This page will be developed in the next phases."
+  },
+  "nav": {
+    "mainAria": "Main navigation",
+    "mobileAria": "Mobile navigation",
+    "toggleMenu": "Toggle navigation menu",
+    "selectLanguage": "Select language",
+    "availableLanguages": "Available languages",
+    "home": "Home",
+    "simulation": "Simulation",
+    "results": "Results",
+    "howItWorks": "How It Works",
+    "manual": "Manual",
+    "contact": "Contact",
+    "login": "Log in",
+    "logout": "Log out"
+  },
+  "sections": {
+    "energy": {
+      "title": "Energy",
+      "description": "Demand coverage, self-consumption, and electricity exchanges"
+    },
+    "economics": {
+      "title": "Economics",
+      "description": "Bills, savings, and return on investment for the selected period"
+    },
+    "social": {
+      "title": "Social",
+      "description": "Distribution of benefits, savings, and investment"
+    },
+    "environmental": {
+      "title": "Environmental",
+      "description": "Avoided emissions and carbon payback balance"
+    }
+  },
+  "steps": {
+    "aria": "Simulation configuration steps",
+    "stepOf": "STEP {{step}} OF {{total}}",
+    "configureEyebrow": "CONFIGURE SIMULATION",
+    "data": "Data",
+    "community": "Community",
+    "prosumers": "Prosumers",
+    "scenario": "scenario",
+    "scenarios": "Scenarios",
+    "review": "Review"
+  },
+  "rules": {
+    "market": {
+      "label": "Market price",
+      "description": "Members set their own selling prices, and electricity is purchased from the cheapest available offer first.",
+      "how": "Producers sell their surplus only when the local price matches or exceeds their grid export tariff, and buyers participate only when the offer is lower than their import tariff. Both sellers and buyers are matched starting from the lowest prices, and members in the same price group share the available electricity equally.",
+      "result": "Every participant only trades when it is profitable, keeping internal prices competitive relative to the external grid."
+    },
+    "one-price": {
+      "label": "Single price",
+      "description": "All electricity exchanges use the same price, determined by supply and demand.",
+      "how": "Producers participate only when their local selling price matches or exceeds their export tariff. All trades use a single dynamic hourly price that moves between the average selling and buying grid tariffs based on the community balance, rising when demand is high and dropping when surplus is abundant. Buyers participate whenever this price does not exceed their import tariff, with priority given to those facing the highest tariff rates.",
+      "result": "Billing remains simple and transparent with a single hourly price while keeping electricity exchanges inside the community."
+    },
+    "social": {
+      "label": "Social priority",
+      "description": "Priority is given to members who have achieved the lowest savings so far.",
+      "how": "Producers participate when their local price matches or exceeds their export tariff, offering from lowest to highest price. Buyers are prioritized by the lowest cumulative bill reduction so far, breaking ties by lower import tariff, and trades close when the offer does not exceed their grid rate.",
+      "result": "Financial savings are distributed more evenly across members, improving overall fairness within the community."
+    },
+    "environmental": {
+      "label": "Environmental priority",
+      "description": "Surplus electricity is traded with other community members before being exported to the grid.",
+      "how": "Every producer offers surplus electricity to the community first, with no profit check against their export tariff. The cheapest offers are matched first with buyers facing the highest import tariffs, closing each trade whenever the price does not exceed their grid rate.",
+      "result": "Local self-sufficiency increases and greenhouse gas emissions are reduced by keeping clean electricity inside the neighborhood."
+    }
+  },
+  "months": {
+    "january": "January",
+    "february": "February",
+    "march": "March",
+    "april": "April",
+    "may": "May",
+    "june": "June",
+    "july": "July",
+    "august": "August",
+    "september": "September",
+    "october": "October",
+    "november": "November",
+    "december": "December",
+    "short": {
+      "january": "Jan",
+      "february": "Feb",
+      "march": "Mar",
+      "april": "Apr",
+      "may": "May",
+      "june": "Jun",
+      "july": "Jul",
+      "august": "Aug",
+      "september": "Sep",
+      "october": "Oct",
+      "november": "Nov",
+      "december": "Dec"
+    },
+    "seasons": {
+      "winter": "Winter",
+      "spring": "Spring",
+      "summer": "Summer",
+      "autumn": "Autumn",
+      "fall": "Autumn"
+    }
+  },
+  "profiles": {
+    "working_couple_2": "Working couple · 2 people",
+    "family_3_children_5": "Family with 3 children · 5 people",
+    "couple_child_grandparents_5": "Couple, 1 child and 2 grandparents · 5 people",
+    "single_retiree_1": "Single retiree · 1 person",
+    "retired_couple_2": "Retired couple · 2 people"
+  },
+  "tariffs": {
+    "fixed": {
+      "label": "Fixed",
+      "description": "Constant purchase and selling prices per kWh."
+    },
+    "time_of_use": {
+      "label": "Time-of-use",
+      "description": "Different prices for off-peak, mid-peak and peak periods."
+    },
+    "dynamic": {
+      "label": "Dynamic",
+      "description": "Hourly prices from default market data or CSV files."
+    },
+    "periods": {
+      "offPeak": "Off-peak",
+      "midPeak": "Mid-peak",
+      "peak": "Peak"
+    },
+    "notConfigured": "Not configured"
+  },
+  "kpiDirections": {
+    "higher": "↑ Higher is better",
+    "lower": "↓ Lower is better",
+    "closestOne": "→ Closer to 1 is better",
+    "none": "Reference indicator"
+  },
+  "kpis": {
+    "prosumer": {
+      "label": "Prosumer",
+      "info": "Unique identifier of each community member."
+    },
+    "selfSufficiency": {
+      "label": "Self-sufficiency",
+      "info": "Share of total electricity demand covered by own generation and battery storage. Higher is better."
+    },
+    "selfConsumption": {
+      "label": "Direct self-consumption",
+      "info": "Share of own electricity generation consumed directly, without battery storage. Higher is better."
+    },
+    "gridDependency": {
+      "label": "Grid dependency",
+      "info": "Share of total electricity demand covered by purchases from the external grid. Lower is better."
+    },
+    "p2pCoverage": {
+      "label": "P2P consumption coverage",
+      "info": "Share of total electricity demand covered by P2P purchases from other members. Higher is better."
+    },
+    "totalLoad": {
+      "label": "Total electricity consumption",
+      "info": "Total electricity demand during the selected period."
+    },
+    "energySurplus": {
+      "label": "Total electricity surplus",
+      "info": "Total excess electricity generated beyond immediate own demand."
+    },
+    "p2pSurplus": {
+      "label": "P2P surplus share",
+      "info": "Share of electricity surplus exchanged P2P instead of exported to the grid. Higher is better."
+    },
+    "p2pDeficit": {
+      "label": "P2P deficit share",
+      "info": "Share of electricity deficit (demand not met by own resources) covered by P2P. Higher is better."
+    },
+    "p2pParticipation": {
+      "label": "Total P2P exchanged",
+      "info": "Total volume of electricity sold and bought through P2P exchanges."
+    },
+    "netP2p": {
+      "label": "Net P2P balance",
+      "info": "P2P electricity sold minus bought. Positive values indicate a net seller."
+    },
+    "sharedEnergy": {
+      "label": "Net grid balance",
+      "info": "Electricity bought from minus exported to the grid. Negative values indicate a net exporter."
+    },
+    "totalFinalBill": {
+      "label": "Final electricity bill",
+      "info": "Net electricity cost after grid and P2P purchases minus revenue from electricity sold. Lower is better."
+    },
+    "finalBill": {
+      "label": "Final electricity bill",
+      "info": "Net electricity cost after grid and P2P purchases minus revenue from electricity sold. Lower is better."
+    },
+    "totalSaved": {
+      "label": "Total saved",
+      "info": "Savings achieved compared with buying all consumed electricity from the grid. Higher is better."
+    },
+    "saved": {
+      "label": "Total saved",
+      "info": "Savings achieved compared with buying all consumed electricity from the grid. Higher is better."
+    },
+    "baselinePovertyHelp": {
+      "label": "Average households equivalent",
+      "info": "Average households whose grid-only electricity bill matches the community savings. Higher is better."
+    },
+    "billReduction": {
+      "label": "Bill reduction",
+      "info": "Percentage reduction in electricity bill compared with buying only from the grid. Higher is better."
+    },
+    "totalInvested": {
+      "label": "Total invested",
+      "info": "Upfront investment cost for installed generation and battery assets."
+    },
+    "profit": {
+      "label": "Investment profit",
+      "info": "Financial return relative to the initial investment for the selected period. Higher is better."
+    },
+    "annualProfit": {
+      "label": "Investment profit",
+      "info": "Financial return relative to the initial investment for the selected period. Higher is better."
+    },
+    "payback": {
+      "label": "Payback time",
+      "info": "Estimated years to recover the initial investment based on the selected period's profit. Lower is better."
+    },
+    "fairness": {
+      "label": "Fairness index",
+      "info": "Equity of savings per unit of generation across members. Values closer to 1 are fairer."
+    },
+    "selfSufficiencyGap": {
+      "label": "Self-sufficiency gap",
+      "info": "Difference between the highest and lowest member self-sufficiency. Lower is better."
+    },
+    "investmentContribution": {
+      "label": "Investment contribution",
+      "info": "Member's share of total community upfront investment."
+    },
+    "savingsAppropriation": {
+      "label": "Savings share",
+      "info": "Member's share of total community electricity savings."
+    },
+    "avoidedEmissions": {
+      "label": "Avoided emissions",
+      "info": "Net CO₂-eq emissions avoided versus grid-only supply, including equipment emissions. Higher is better."
+    },
+    "environmentalImpact": {
+      "label": "Environmental impact vs. grid",
+      "info": "Remaining emissions as a share of grid-only electricity emissions. Lower is better."
+    },
+    "carbonDebt": {
+      "label": "Upfront carbon debt",
+      "info": "Initial CO₂-eq emissions from manufacturing and installing the equipment."
+    },
+    "carbonPayback": {
+      "label": "Carbon payback time",
+      "info": "Estimated years for avoided emissions to offset the upfront carbon debt. Lower is better."
+    },
+    "carbonPaybackTime": {
+      "label": "Carbon payback time",
+      "info": "Estimated years for avoided emissions to offset the upfront carbon debt. Lower is better."
+    }
+  },
+  "home": {
+    "title": "Design, simulate, and compare energy communities",
+    "lead": "Evaluate collective self-consumption, shared storage, and sharing rules before deploying capital. Model technical, economic, social, and environmental outcomes in one unified workspace.",
+    "configureCta": "Configure simulation",
+    "analyzeCta": "Analyze results",
+    "snapshotAria": "Preview of community results showing total saved, avoided CO2 emissions, and monthly consumption coverage",
+    "monthlyCoverage": "Monthly consumption coverage"
+  },
+  "login": {
+    "loginTitle": "Log in",
+    "registerTitle": "Create an account",
+    "loginSubtitle": "Access your saved simulations and community results.",
+    "registerSubtitle": "Save your simulations and compare scenarios anytime.",
+    "modeAria": "Authentication mode",
+    "tabLogin": "Log in",
+    "tabRegister": "Create account",
+    "name": "Name",
+    "namePlaceholder": "Your name",
+    "email": "Email",
+    "emailPlaceholder": "you@example.com",
+    "password": "Password",
+    "submitting": "Please wait...",
+    "errorRequired": "Please fill in your email and password.",
+    "errorName": "Please enter your name.",
+    "errorPassword": "Password must be at least 6 characters long.",
+    "errorConnect": "Could not connect to the server."
+  },
+  "contact": {
+    "title": "Contact",
+    "emailTitle": "Email us",
+    "emailText": "Send us an email for technical support, feedback, or questions about how simulations are configured and evaluated.",
+    "emailAlt": "Contact email address",
+    "resourcesTitle": "Helpful resources",
+    "resourcesText": "You may find your answer in the documentation.",
+    "howItWorksDesc": "How simulations are configured and evaluated.",
+    "manualDesc": "Guidance on using the tool."
+  },
+  "howItWorks": {
+    "title": "How the simulator works",
+    "lead": "From raw hourly inputs to realistic peer-to-peer electricity sharing, see how every scenario, battery cycle, and trade is modeled before you compare results.",
+    "ch1": "01 · From Data to Scenarios",
+    "ch1Title": "Turning your inputs into reliable simulations",
+    "ch1P1": "Real weather, demand, and electricity prices change from one year to the next. Using the hourly data you configure, the simulator learns how solar generation, wind, consumption, and prices move together and generates multiple sets of realistic <strong>synthetic days</strong>.",
+    "ch1P2": "Instead of relying on a single static run, the engine repeats the simulation multiple times using a different set of synthetic days in each iteration and averages the results to capture real-world variability. When multiple scenarios are selected, all of them run on the exact same set of synthetic days so comparisons remain reliable.",
+    "ch1Tip": "<strong>Data tip:</strong> Upload hourly data from the same location and calendar year so these real-world relationships stay intact.",
+    "svgAria": "Community dataset branching into multiple sets of synthetic days and averaging into one reliable simulation result",
+    "svgDataset1": "Community",
+    "svgDataset2": "dataset",
+    "svgSet": "Synthetic set {{n}}",
+    "svgAvg": "Avg",
+    "ch2": "02 · Hour by Hour",
+    "ch2Title": "What happens inside every simulated hour",
+    "steps": {
+      "own": {
+        "title": "Own consumption",
+        "description": "Each member first uses their own allocated solar and wind generation to cover immediate electricity demand before interacting with anyone else."
+      },
+      "battery": {
+        "title": "Battery storage",
+        "description": "If there is extra electricity left over, it is saved in the battery for later use. When generation is not enough to cover demand, the battery discharges that stored electricity to fill the gap."
+      },
+      "p2p": {
+        "title": "Internal exchange",
+        "description": "Any remaining surplus or deficit is pooled inside the community and shared between neighbors according to the chosen sharing rule."
+      },
+      "grid": {
+        "title": "External grid",
+        "description": "Only the remaining electricity is exchanged with the external grid. Leftover surpluses are exported and unmet demand is imported at each member's retail tariff."
+      }
+    },
+    "ch3": "03 · Sharing Rules",
+    "ch3Title": "Four ways neighbors can share surplus electricity",
+    "ch3Lead": "Choose how spare electricity is allocated between neighbors, and see how that single choice changes bills, fairness, and local self-sufficiency.",
+    "resultLabel": "RESULT:",
+    "ch4": "04 · Outcomes",
+    "ch4Title": "Four analytical dimensions",
+    "ch4Lead": "Every simulation calculates clear indicators for both the full community and each member across four analytical dimensions.",
+    "dimensions": {
+      "energy": "Shows how demand and surplus are balanced across own generation, sharing, and the grid.",
+      "economics": "Looks at savings compared to using only the grid and the long-term return on investment.",
+      "social": "Checks how fairly savings, participation, and self-sufficiency are shared by members.",
+      "environmental": "Measures emissions avoided with local renewables against the impact of installing equipment."
+    },
+    "ctaTitle": "Ready to test your community?",
+    "ctaLead": "Configure your assets and tariffs or inspect previously run scenarios.",
+    "ctaView": "View simulations",
+    "ctaConfigure": "Configure simulation"
+  },
+  "fileGuide": {
+    "view": "View requirements & example",
+    "generalRequirements": "General requirements",
+    "requiredColumns": "Required columns (exact header names)",
+    "example": "Example · {{name}}",
+    "presets": {
+      "generation": {
+        "title": "CSV format instructions · Generation",
+        "rules": [
+          { "label": "File & separator", "text": "Standard .csv file with columns separated by a semicolon (;) or comma (,), using a dot (.) as decimal separator." },
+          { "label": "Time coverage", "text": "Exactly 1 full calendar year of consecutive hourly timestamps covering all 12 months (8,760 rows, or 8,784 in a leap year), with no gaps, duplicates, or missing values." },
+          { "label": "Year consistency", "text": "Any calendar year is accepted, as long as all custom CSV files uploaded in the simulation belong to the same year." }
+        ],
+        "columns": [
+          { "name": "Datetime", "detail": "Hourly timestamp in YYYY-MM-DD HH:MM:SS format (e.g. 2024-01-01 00:00:00)." },
+          { "name": "Value", "detail": "Finite, non-negative generation in kWh/kW (electricity produced per installed kW)." }
+        ]
+      },
+      "consumption": {
+        "title": "CSV format instructions · Consumption",
+        "rules": [
+          { "label": "File & separator", "text": "Standard .csv file with columns separated by a semicolon (;) or comma (,), using a dot (.) as decimal separator." },
+          { "label": "Time coverage", "text": "Exactly 1 full calendar year of consecutive hourly timestamps covering all 12 months (8,760 rows, or 8,784 in a leap year), with no gaps, duplicates, or missing values." },
+          { "label": "Year consistency", "text": "Must belong to the same calendar year as any other custom CSV files uploaded in the simulation." }
+        ],
+        "columns": [
+          { "name": "Datetime", "detail": "Hourly timestamp in YYYY-MM-DD HH:MM:SS format (e.g. 2024-01-01 00:00:00)." },
+          { "name": "Value", "detail": "Finite, non-negative hourly electricity consumption in kWh." }
+        ]
+      },
+      "price": {
+        "title": "CSV format instructions · Hourly tariff prices",
+        "rules": [
+          { "label": "File & separator", "text": "Standard .csv file with columns separated by a semicolon (;) or comma (,), using a dot (.) as decimal separator." },
+          { "label": "Time coverage", "text": "Exactly 1 full calendar year of consecutive hourly timestamps covering all 12 months (8,760 rows, or 8,784 in a leap year), with no gaps, duplicates, or missing values." },
+          { "label": "Year consistency", "text": "Must belong to the same calendar year as any other custom CSV files uploaded in the simulation." }
+        ],
+        "columns": [
+          { "name": "Datetime", "detail": "Hourly timestamp in YYYY-MM-DD HH:MM:SS format (e.g. 2024-01-01 00:00:00)." },
+          { "name": "Value", "detail": "Finite hourly electricity price in €/kWh. Negative market prices are supported." }
+        ]
+      },
+      "prosumers": {
+        "title": "CSV format instructions · Bulk prosumer import",
+        "rules": [
+          { "label": "File & separator", "text": "Standard .csv file with columns separated by a semicolon (;) or comma (,), using a dot (.) as decimal separator." },
+          { "label": "Row limits", "text": "Between 1 and 1,000 prosumer rows (excluding the header), with all 6 columns present on every row." }
+        ],
+        "columns": [
+          { "name": "Prosumer ID", "detail": "Unique, non-empty identifier for each community member (e.g. P-01)." },
+          { "name": "alpha", "detail": "Community share between 0 and 1. The sum of alpha across all rows must equal 1.00." },
+          { "name": "pw_pv, pw_wt, ic_B", "detail": "Currently installed PV (kW), Wind (kW), and Battery capacity (kWh), all ≥ 0." },
+          { "name": "tariff", "detail": "Tariff type code: 1 = Fixed, 2 = Time-of-use, 3 = Dynamic." }
+        ]
+      }
+    }
+  },
+  "upload": {
+    "noFile": "No file uploaded · pending",
+    "replace": "Replace",
+    "uploadFile": "Upload file",
+    "template": "Template",
+    "downloadTitle": "Download {{name}}"
+  },
+  "validation": {
+    "required": "This field is required.",
+    "nonNegative": "Enter 0 or a positive value.",
+    "wholePositive": "Enter a whole number greater than 0.",
+    "csvOnly": "Please select a .csv file.",
+    "csvEmpty": "The selected CSV file is empty.",
+    "between0and1": "Enter a number between 0 and 1.",
+    "duplicateId": "This ID is already in use.",
+    "enterProsumerId": "Enter a prosumer ID.",
+    "chooseProfile": "Choose a consumption profile."
+  },
+  "wizard": {
+    "data": {
+      "title": "Renewable Generation Data",
+      "description": "Choose which solar and wind generation data you want to use for the simulation.",
+      "defaultTitle": "Try with default data",
+      "defaultDesc": "Explore the simulation using predefined solar and wind production profiles.",
+      "defaultNote": "Barcelona · 1 year of hourly data.",
+      "customTitle": "Upload your own data",
+      "customDesc": "Upload the solar and wind production data for your location in CSV format.",
+      "customNote": "CSV only · hourly generation data",
+      "filesTitle": "Generation data files",
+      "filesUploaded": "{{count}} of 2 files uploaded",
+      "solarRow": "Solar photovoltaic production",
+      "windRow": "Wind power production",
+      "solarError": "Upload the solar production CSV file.",
+      "windError": "Upload the wind production CSV file.",
+      "defaultSelected": "Default data selected",
+      "nextStep": "Next step: Community",
+      "filesReady": "Files ready to continue",
+      "uploadBoth": "Upload both files to continue"
+    },
+    "community": {
+      "title": "Community",
+      "description": "Configure the community's installations, investment costs, and sharing strategy.",
+      "installationsTitle": "Community installations",
+      "installationsDesc": "Installed capacity of each technology shared by the community.",
+      "costsTitle": "Investment costs",
+      "costsDesc": "Initial investment cost for each technology.",
+      "lifespanTitle": "Lifespan",
+      "lifespanDesc": "Expected lifespan of each technology.",
+      "batteryTitle": "Battery strategy",
+      "batteryDesc": "Maximum electricity price at which the battery can charge from the grid.",
+      "batteryChargePrice": "Maximum purchase price for charging",
+      "sharingTitle": "Energy sharing rule",
+      "sharingDesc": "Choose how surplus electricity is allocated and traded between community members.",
+      "fieldsCompleted": "{{count}} of 10 fields completed",
+      "footerDetail": "Enter your own values or continue with the default configuration.",
+      "example": "e.g. {{value}}"
+    },
+    "prosumers": {
+      "title": "Prosumers",
+      "description": "Define each community member: consumption, installations, and electricity tariff.",
+      "members": "Members",
+      "memberConfigured": "Member configured",
+      "membersConfigured": "Members configured",
+      "totalShare": "Total share (α)",
+      "validAllocation": "Valid allocation",
+      "mustEqualOne": "Must equal 1.00",
+      "importTitle": "Import prosumers from CSV",
+      "importDesc": "Upload a CSV file to load all community members at once.",
+      "importRow": "Prosumers CSV file",
+      "importSuccess_one": "{{count}} prosumer has been loaded into the table below with default consumption profiles and tariff prices. You can edit any member directly in the table or open their full details.",
+      "importSuccess_other": "{{count}} prosumers have been loaded into the table below with default consumption profiles and tariff prices. You can edit any member directly in the table or open their full details.",
+      "tableTitle": "Community members",
+      "tableDesc": "Edit values directly in the table or open a member's full configuration.",
+      "addProsumer": "Add prosumer",
+      "duplicateTitle": "Duplicate prosumer",
+      "editTitle": "Edit full prosumer details",
+      "deleteTitle": "Delete prosumer",
+      "noFileSelected": "No file selected",
+      "chooseProfile": "Choose a profile",
+      "validationSummary": "Review the highlighted issues: each member needs a unique ID, valid non-negative numeric values, consumption data, and all α shares must add up to 1.00.",
+      "status": "{{count}} {{label}} · α = {{alpha}}",
+      "member": "member",
+      "membersLower": "members",
+      "nextStep": "Next step: Scenarios",
+      "invalidDetail": "Ensure all members are valid and α sums to 1.00.",
+      "sortAsc": "Sort {{label}} ascending",
+      "sortDesc": "Sort {{label}} descending",
+      "importErrors": {
+        "headers": "Use the provided template with these headers: {{headers}}.",
+        "maxRows": "The backend supports at most 1,000 prosumers.",
+        "columns": "Row {{row}} must contain {{count}} columns.",
+        "idOrTariff": "Row {{row}} has an invalid ID or tariff code.",
+        "numeric": "Row {{row}} contains an invalid numeric value.",
+        "alpha": "Row {{row}}: alpha must be between 0 and 1.",
+        "duplicates": "The CSV contains duplicated prosumer IDs.",
+        "generic": "The CSV file could not be imported."
+      },
+      "columns": {
+        "id": "ID",
+        "alpha": "SHARE (α)",
+        "consumption": "CONSUMPTION",
+        "pv": "PV [kW]",
+        "wind": "WIND [kW]",
+        "battery": "BATTERY [kWh]",
+        "tariff": "TARIFF",
+        "actions": "ACTIONS"
+      }
+    },
+    "prosumerForm": {
+      "back": "← Back to prosumers",
+      "editTitle": "Edit prosumer",
+      "addTitle": "Add prosumer",
+      "editDesc": "Edit this member's consumption, installations, and electricity tariff.",
+      "addDesc": "Configure a new member's consumption, installations, and electricity tariff.",
+      "idShareTitle": "Identification and share",
+      "idShareDesc": "Set a unique identifier and this member's share of community installations.",
+      "prosumerId": "Prosumer ID",
+      "alphaLabel": "Share of community installations (α)",
+      "consumptionTitle": "Consumption",
+      "consumptionDesc": "Choose a default household profile or upload this member's hourly consumption data.",
+      "defaultProfileTitle": "Default profile",
+      "defaultProfileDesc": "Explore the simulation using predefined 1-year household consumption profiles.",
+      "customConsumptionDesc": "Upload hourly consumption data for this member in CSV format.",
+      "hourlyConsumption": "Hourly consumption",
+      "consumptionFileError": "Upload the consumption CSV file.",
+      "installationsTitle": "Individual installations",
+      "installationsDesc": "Installed capacity of each technology owned by this member.",
+      "tariffTitle": "Electricity tariff",
+      "tariffDesc": "Choose a tariff type and enter its prices.",
+      "purchasePrice": "Purchase price",
+      "sellingPrice": "Selling price",
+      "hourlyPriceSource": "Hourly price source",
+      "defaultPricesTitle": "Default prices",
+      "defaultPricesDesc": "Use predefined hourly market prices (ESIOS 2023).",
+      "customPricesDesc": "Upload hourly purchase and selling price files in CSV format.",
+      "hourlyPurchase": "Hourly purchase price",
+      "hourlySelling": "Hourly selling price",
+      "purchaseFileError": "Upload the purchase price CSV file.",
+      "sellingFileError": "Upload the selling price CSV file."
+    },
+    "alternatives": {
+      "title": "Scenarios",
+      "description": "Choose the evaluation months and energy sharing rules to compare in the simulation.",
+      "monthsTitle": "Evaluation months",
+      "monthsDesc": "Select the months you want to include in the comparison.",
+      "rulesDesc": "Select the rules to compare against the community baseline.",
+      "ofMonths": "of {{total}} months",
+      "ofRules": "of {{total}} rules",
+      "combinations": "{{months}} × {{rules}} combinations",
+      "estimatedRuntime": "Estimated runtime",
+      "validationError": "Select at least one month to continue.",
+      "configured_one": "{{count}} scenario configured",
+      "configured_other": "{{count}} scenarios configured",
+      "nextStep": "Next step: Review"
+    },
+    "review": {
+      "title": "Review and run",
+      "description": "Check the summary of everything you have configured before launching the simulation.",
+      "idTitle": "Simulation identification",
+      "idDesc": "Give this run a recognizable name to find it easily in the results selector.",
+      "simName": "Simulation name",
+      "simNamePlaceholder": "e.g. Barcelona community",
+      "dataDesc": "Renewable generation input series.",
+      "solarProduction": "Solar production",
+      "windProduction": "Wind production",
+      "defaultLabel": "Default",
+      "noFileUploaded": "No file uploaded",
+      "communityDesc": "Shared installations, investment parameters, and baseline sharing rule.",
+      "investmentCost": "Investment cost",
+      "lifespan": "Lifespan",
+      "baselineRule": "Baseline sharing rule",
+      "batteryThreshold": "Battery charging threshold",
+      "prosumersTitle": "Prosumers ({{count}})",
+      "prosumersDesc": "Community participants, allocation coefficients, installations, and electricity tariffs.",
+      "noProsumers": "No prosumers configured yet. Edit Step 3 to add community members.",
+      "scenariosDesc": "Evaluation period and energy sharing rules to compare in the simulation.",
+      "selectedOf": "{{count}} of {{total}} selected",
+      "included": "Included",
+      "excluded": "Excluded",
+      "noRulesSelected": "No sharing rules selected",
+      "summaryAria": "Simulation execution summary",
+      "communitySize": "Community size",
+      "prosumerSingular": "prosumer",
+      "prosumerPlural": "prosumers",
+      "ruleSingular": "rule compared",
+      "rulePlural": "rules compared",
+      "totalScenarios": "Total scenarios",
+      "estSuffix": "~{{time}} est.",
+      "readyStatus": "Ready to run the simulation",
+      "incompleteStatus": "Configuration incomplete",
+      "starting": "Starting…",
+      "runButton": "Simulate community",
+      "errorNoProsumers": "Add at least one prosumer before running the simulation.",
+      "errorNoScenarios": "Select at least one month and sharing rule before running.",
+      "pending": "Pending",
+      "profileNotSelected": "Profile not selected"
+    },
+    "progress": {
+      "defaultTitle": "Community simulation",
+      "startedOn": "Started on {{date}} · The backend is running your community configuration.",
+      "runningDesc": "The backend is running your community configuration.",
+      "complete": "Simulation complete",
+      "failed": "Simulation failed",
+      "inProgress": "Simulation progress",
+      "waiting": "Waiting for the simulation worker…",
+      "completedCount": "Scenario {{current}} of {{total}} completed.",
+      "failedDefault": "The backend could not complete the simulation.",
+      "viewResults": "View simulation results"
+    }
+  },
+  "results": {
+    "eyebrow": "RESULTS",
+    "communityDefaultRule": "Community default rule",
+    "tabs": {
+      "aria": "Results views",
+      "community": "Community",
+      "prosumers": "Prosumers",
+      "prosumerDetail": "Prosumer details",
+      "compare": "Compare scenarios"
+    },
+    "errors": {
+      "noSimulation": "No simulation selected.",
+      "noScenarios": "No scenarios are available for this simulation.",
+      "loadScenarios": "Could not load simulation scenarios.",
+      "loadSimulations": "Could not load simulations.",
+      "exportFailed": "Could not export the simulation results.",
+      "prosumerNotFound": "No results were found for prosumer “{{name}}” in this period.",
+      "noProsumerResults": "No prosumer results available."
+    },
+    "loading": {
+      "scenarios": "Loading scenarios...",
+      "scenarioResults": "Loading scenario results...",
+      "prosumerResults": "Loading prosumer results...",
+      "simulations": "Loading simulations..."
+    },
+    "charts": {
+      "totalKwh": "TOTAL kWh",
+      "surplusKwh": "SURPLUS kWh",
+      "totalDemand": "Total demand (kWh)",
+      "period": "Period",
+      "coverageAria": "Consumption coverage by period",
+      "coverageInfo": "Hover over a bar to inspect its full breakdown. Click a period to pin its consumption details below.",
+      "viewPeriod": "View {{period}}",
+      "totalConsumedIn": "Total electricity consumed in {{period}}:",
+      "visualComparison": "Visual comparison",
+      "clearAll": "Clear all charts",
+      "closeChart": "Close chart",
+      "demandCoverageSubtitle": "Demand coverage share across prosumers",
+      "surplusSubtitle": "Excess generated electricity share across prosumers",
+      "avgLocal": "Avg. local coverage:",
+      "avgP2p": "Avg. P2P exchange:",
+      "communityAvg": "Community avg:",
+      "own": "own",
+      "gridExportLower": "grid export",
+      "local": "local",
+      "negative": "Negative (−)",
+      "positive": "Positive (+)"
+    },
+    "community": {
+      "selfSufficiencyDesc": "Own-generation coverage",
+      "totalSavedDesc": "{{period}} community savings",
+      "fairnessDesc": "Savings distribution equity",
+      "avoidedEmissionsAnnualDesc": "Net annual CO₂-eq reduction",
+      "avoidedEmissionsPeriodDesc": "Net CO₂-eq reduction in {{period}}",
+      "consumptionDesc": "{{period}} consumption coverage by source",
+      "directSelfConsumptionDesc": "Generated electricity consumed directly by owners",
+      "surplusDesc": "Distribution of excess generated electricity",
+      "monthlyCoverageTitle": "Monthly consumption coverage",
+      "monthlyCoverageDesc": "Share of community electricity consumption covered by each source per month",
+      "seasonalCoverageTitle": "Seasonal consumption coverage",
+      "seasonalCoverageDesc": "Share of community electricity consumption covered by each source per season",
+      "finalBillAnnualDesc": "Total net electricity cost for the community over the year",
+      "finalBillPeriodDesc": "Total net electricity cost for the community in {{period}}",
+      "sameAsWithout": "About the same as without the community",
+      "diffVsWithout": "{{pct}} {{direction}} than without the community",
+      "higher": "higher",
+      "lower": "lower",
+      "householdsLead": "Equivalent to the grid-only electricity costs for",
+      "billTableMonthlyTitle": "Monthly electricity bill comparison",
+      "billTableMonthlyDesc": "Comparison of electricity costs with and without the community across each month.",
+      "billTableSeasonalTitle": "Seasonal electricity bill comparison",
+      "billTableSeasonalDesc": "Comparison of electricity costs with and without the community across each season.",
+      "billTableInfo": "Compares estimated electricity costs without the community against actual costs under the community sharing model.",
+      "billWithout": "Bill without community",
+      "billWith": "Bill with community",
+      "saved": "Saved",
+      "annualTotal": "Annual total",
+      "displayedTotal": "Total for displayed periods",
+      "roiHeading": "Return on investment",
+      "totalInvestedDesc": "Total investment in community energy assets",
+      "profitDesc": "Return on community investment for {{period}}",
+      "paybackDesc": "Estimated time to recover the community investment",
+      "selfSufficiencyGapDesc": "Difference between highest and lowest member self-sufficiency",
+      "emissionsFewer": "{{pct}} fewer emissions than without the community.",
+      "emissionsEquivalent": "Equivalent to {{pct}} of the emissions generated by buying all electricity from the grid.",
+      "carbonPaybackDesc": "Time to offset installation emissions",
+      "carbonDebtNote": "To offset an upfront carbon debt of {{value}}",
+      "sortBy": "Sort by {{label}}"
+    },
+    "prosumers": {
+      "intro": "Select the chart icon in any indicator column to compare prosumers visually, or click a prosumer name to open its full breakdown in <strong>Prosumer details</strong>.",
+      "filterTitle": "Filter prosumers",
+      "searchPlaceholder": "Search for a prosumer...",
+      "searchAria": "Search for a prosumer",
+      "noMatches": "No prosumers match “{{query}}”.",
+      "noneSelected": "No prosumers selected. Select at least one prosumer above to display indicators.",
+      "selectAllProsumers": "Select all prosumers",
+      "openDetails": "Open {{name}} details",
+      "sortAsc": "Sort from lowest to highest",
+      "sortDesc": "Sort from highest to lowest",
+      "compareInChart": "Compare this indicator in a chart",
+      "tableLabel": "{{section}} by prosumer"
+    },
+    "prosumerDetail": {
+      "selectPrompt": "Select a prosumer to view its individual results.",
+      "selectPlaceholder": "Select a prosumer...",
+      "prosumer": "Prosumer",
+      "totalSavedDesc": "{{period}} prosumer savings",
+      "investmentContributionDesc": "Share of total community investment",
+      "savingsShareDesc": "Share of total community savings",
+      "p2pDeficitNote": "P2P covers <strong>{{value}}</strong> of the electricity deficit (demand not met by own resources).",
+      "p2pSummaryTitle": "P2P exchange summary",
+      "p2pSummaryDesc": "Total electricity shared with and received from the community",
+      "gridBalanceDesc": "Grid purchases minus electricity exported",
+      "netProducer": "net producer",
+      "netConsumer": "net consumer",
+      "netExporter": "net exporter",
+      "netImporter": "net importer",
+      "roleBalanced": "This prosumer is <strong>balanced</strong>",
+      "roleIs": "This prosumer is a <strong>{{role}}</strong>",
+      "socialAligned": "Aligned with its investment contribution.",
+      "socialHigher": "Receives a larger share of savings than its investment contribution.",
+      "socialLower": "Receives a smaller share of savings than its investment contribution.",
+      "finalBillAnnualDesc": "Total net electricity cost for the prosumer over the year",
+      "finalBillPeriodDesc": "Total net electricity cost for the prosumer in {{period}}",
+      "totalInvestedDesc": "Total investment in prosumer energy assets",
+      "profitDesc": "Return on prosumer investment for {{period}}",
+      "paybackDesc": "Estimated time to recover the prosumer investment"
+    },
+    "compare": {
+      "scenariosTitle": "Scenarios to compare",
+      "scenariosDesc": "Choose an energy sharing rule and evaluation period for each scenario.",
+      "scenarioLabel": "Scenario {{letter}}",
+      "addScenario": "Add scenario",
+      "removeScenario": "Remove {{name}}",
+      "customizeTitle": "Customize indicators",
+      "customizeDesc": "Expand the catalogue to select entire dimensions or individual indicators.",
+      "catalogTitle": "Full indicator catalogue",
+      "comparisonTitle": "Indicator comparison",
+      "comparisonDesc": "Best-performing scenario values are highlighted automatically for each indicator.",
+      "kpisCount": "{{count}} KPIs",
+      "indicatorColumn": "Indicator",
+      "emptyTable": "Select indicators from the catalogue and click “Apply filters”."
+    },
+    "compareSimulations": {
+      "eyebrow": "Results · Cross-simulation comparison",
+      "title": "Compare simulations",
+      "sectionTitle": "Simulations to compare",
+      "sectionDesc": "Choose a simulation and energy sharing rule for each slot to compare them side by side.",
+      "addSimulation": "Add simulation",
+      "comparisonDesc": "Best-performing simulation values are highlighted automatically for each indicator.",
+      "openFull": "Open full results for {{name}}"
+    },
+    "simulations": {
+      "title": "Simulation results",
+      "lead": "Select a simulation to inspect its key indicators, open detailed results, or compare multiple runs.",
+      "compareBtn": "Compare simulations",
+      "newBtn": "New simulation",
+      "emptyTitle": "No simulations available yet",
+      "emptyLead": "Configure and run your first energy community simulation to explore its results here.",
+      "emptyBtn": "Configure first simulation",
+      "searchPlaceholder": "Search simulations by name...",
+      "searchAria": "Search simulations",
+      "sortAria": "Sort simulations",
+      "viewAria": "Display mode",
+      "cards": "Cards",
+      "chart": "Chart",
+      "noMatches": "No simulation matches “{{query}}”.",
+      "count_one": "{{count}} simulation",
+      "count_other": "{{count}} simulations",
+      "countFiltered": "{{visible}} of {{total}} simulations",
+      "loadingIndicators": "loading indicators ({{loaded}}/{{total}})",
+      "dateUnavailable": "Date unavailable",
+      "statusStopping": "Stopping...",
+      "statusQueued": "Queued",
+      "statusRunning": "Running",
+      "statusRunningPct": "Running · {{pct}}%",
+      "statusInProgress": "Simulation in progress",
+      "statusFailed": "Simulation failed",
+      "statusCancelled": "Simulation cancelled",
+      "statusSelected": "Selected simulation",
+      "compare": "Compare",
+      "comparing": "Comparing",
+      "runningProgress": "Scenario {{current}} of {{total}} · Click to inspect live status",
+      "runningGeneric": "Simulation in progress · Click to inspect live status",
+      "noKpiSummary": "No KPI summary available",
+      "liveStatus": "Live execution status",
+      "runningSimulation": "Running simulation",
+      "completedCount": "Scenario <strong>{{current}}</strong> of <strong>{{total}}</strong> completed",
+      "initializing": "Initializing simulation scenarios…",
+      "autoAppear": "Results will appear here automatically once finished.",
+      "cancelBtn": "Cancel simulation",
+      "cancellingBtn": "Cancelling...",
+      "cancelledBody": "This simulation was stopped before completion.",
+      "failedBody": "The simulation could not be completed.",
+      "deleteBtn": "Delete simulation",
+      "loadingKpis": "Loading key indicators...",
+      "loadKpisError": "The results of this simulation could not be loaded.",
+      "keyIndicators": "Key indicators",
+      "viewDetailed": "View detailed results",
+      "addedToCompare": "Added to comparison",
+      "addToCompare": "Add to comparison",
+      "closePreview": "Close preview",
+      "xAxis": "Horizontal axis (X)",
+      "yAxis": "Vertical axis (Y)",
+      "swapAxes": "Swap X and Y axes",
+      "legendSimulation": "Simulation",
+      "legendSelected": "Selected",
+      "legendComparing": "Comparing",
+      "noChartData": "No completed simulation has data for these two metrics yet.",
+      "tooltipHint": "Click to inspect · double-click for full results",
+      "modalCancelTitle": "Cancel running simulation?",
+      "modalCancelDesc": "Are you sure you want to stop \"{{name}}\"? Current progress will be lost.",
+      "modalCancelConfirm": "Stop simulation",
+      "modalDeleteTitle": "Delete simulation permanently?",
+      "modalDeleteDesc": "Are you sure you want to delete \"{{name}}\"? This simulation and all its results will be deleted forever and cannot be undone.",
+      "modalDeleteConfirm": "Delete forever",
+      "sort": {
+        "newest": "Newest first",
+        "oldest": "Oldest first",
+        "nameAsc": "Name (A–Z)",
+        "totalSavedDesc": "Highest total saved",
+        "selfSufficiencyDesc": "Highest self-sufficiency",
+        "avoidedEmissionsDesc": "Highest avoided emissions"
+      },
+      "metrics": {
+        "emissionsReduction": "Emissions reduction",
+        "date": "Execution date"
+      }
+    }
+  }
+}

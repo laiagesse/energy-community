@@ -1,0 +1,920 @@
+{
+  "common": {
+    "brand": "Community Twin",
+    "eyebrowPlatform": "Bessó digital de comunitats energètiques",
+    "next": "Següent",
+    "previous": "Anterior",
+    "save": "Desa",
+    "cancel": "Cancel·la",
+    "edit": "Edita",
+    "delete": "Elimina",
+    "close": "Tanca",
+    "open": "Obre",
+    "applyFilters": "Aplica els filtres",
+    "selectAll": "Selecciona-ho tot",
+    "deselectAll": "Desselecciona-ho tot",
+    "hide": "Amaga",
+    "show": "Mostra",
+    "copy": "Copia",
+    "copied": "Copiat",
+    "loading": "S'està carregant...",
+    "updating": "S'està actualitzant…",
+    "noData": "—",
+    "select": "Selecciona...",
+    "fillDefaults": "Omple amb valors per defecte",
+    "years": "anys",
+    "months": "mesos",
+    "households": "llars",
+    "averageHouseholds": "llars mitjanes",
+    "period": "Període",
+    "annual": "Anual",
+    "month": "Mes",
+    "season": "Estació",
+    "baseline": "Base",
+    "community": "Comunitat",
+    "inUse": "En ús",
+    "sharingRule": "Regla de compartició",
+    "sharingRules": "Regles de compartició",
+    "changeSimulation": "Canvia de simulació",
+    "allSimulations": "Totes les simulacions",
+    "exportExcel": "Exporta la simulació (.xlsx)",
+    "exporting": "S'està exportant...",
+    "download": "Descarrega",
+    "moreInfo": "Més informació",
+    "moreInfoAbout": "Més informació sobre {{title}}",
+    "goTo": "Ves a",
+    "best": "Millor",
+    "ownResources": "Recursos propis",
+    "p2pExchange": "Intercanvi P2P",
+    "grid": "Xarxa",
+    "gridExport": "Exportació a xarxa",
+    "sharedSold": "Compartida (venuda)",
+    "receivedBought": "Rebuda (comprada)",
+    "solarPv": "Solar fotovoltaica",
+    "wind": "Eòlica",
+    "battery": "Bateria",
+    "batteryStorage": "Emmagatzematge en bateria",
+    "total": "Total",
+    "of": "de",
+    "selected": "seleccionats",
+    "selectedCount": "{{count}} / {{total}} seleccionats",
+    "clearSearch": "Neteja la cerca",
+    "resetFilter": "Reinicia el filtre",
+    "keep": "Mantén",
+    "processing": "S'està processant...",
+    "theYear": "l'any",
+    "theSelectedPeriod": "el període seleccionat",
+    "selectedPeriod": "Període seleccionat",
+    "placeholderPage": "Aquesta pàgina es desenvoluparà en les properes fases."
+  },
+  "nav": {
+    "mainAria": "Navegació principal",
+    "mobileAria": "Navegació mòbil",
+    "toggleMenu": "Obre o tanca el menú",
+    "selectLanguage": "Selecciona l'idioma",
+    "availableLanguages": "Idiomes disponibles",
+    "home": "Inici",
+    "simulation": "Simulació",
+    "results": "Resultats",
+    "howItWorks": "Com funciona",
+    "manual": "Manual",
+    "contact": "Contacte",
+    "login": "Inicia sessió",
+    "logout": "Tanca sessió"
+  },
+  "sections": {
+    "energy": {
+      "title": "Energia",
+      "description": "Cobertura de la demanda, autoconsum i intercanvis d'electricitat"
+    },
+    "economics": {
+      "title": "Economia",
+      "description": "Factures, estalvis i retorn de la inversió per al període seleccionat"
+    },
+    "social": {
+      "title": "Social",
+      "description": "Repartiment dels beneficis, estalvis i inversió"
+    },
+    "environmental": {
+      "title": "Ambiental",
+      "description": "Emissions evitades i retorn de carboni"
+    }
+  },
+  "steps": {
+    "aria": "Passos de configuració de la simulació",
+    "stepOf": "PAS {{step}} DE {{total}}",
+    "configureEyebrow": "CONFIGURACIÓ DE LA SIMULACIÓ",
+    "data": "Dades",
+    "community": "Comunitat",
+    "prosumers": "Prosumidors",
+    "scenario": "escenari",
+    "scenarios": "Escenaris",
+    "review": "Revisió"
+  },
+  "rules": {
+    "market": {
+      "label": "Preu de mercat",
+      "description": "Els membres fixen el seu preu de venda i l'electricitat es compra primer a l'oferta més econòmica.",
+      "how": "Els productors venen l'excedent només quan el preu local iguala o supera la tarifa d'exportació a xarxa, i els compradors participen només si l'oferta és inferior a la seva tarifa de compra. Venedors i compradors s'aparellen començant pels preus més baixos, i els membres del mateix tram de preu comparteixen l'electricitat disponible equitativament.",
+      "result": "Cada participant només intercanvia electricitat quan li surt rendible, mantenint preus interns competitius respecte a la xarxa."
+    },
+    "one-price": {
+      "label": "Preu únic",
+      "description": "Tots els intercanvis d'electricitat utilitzen el mateix preu, determinat per l'oferta i la demanda.",
+      "how": "Els productors participen només quan el seu preu local de venda iguala o supera la tarifa d'exportació. Tots els intercanvis fan servir un únic preu horari dinàmic entre la mitjana de venda i de compra de la xarxa segons el balanç comunitari, pujant quan hi ha molta demanda i baixant quan sobra excedent. Els compradors participen si aquest preu no supera la seva tarifa de compra, prioritzant els qui tenen tarifes més altes.",
+      "result": "La facturació és simple i transparent amb un sol preu horari, mantenint els intercanvis dins la comunitat."
+    },
+    "social": {
+      "label": "Prioritat social",
+      "description": "Es dona prioritat als membres que han aconseguit menys estalvi acumulat fins al moment.",
+      "how": "Els productors participen quan el seu preu local iguala o supera la tarifa d'exportació, oferint de menor a major preu. Els compradors es prioritzen segons la menor reducció acumulada de la factura, desempatant per tarifa de compra més baixa, i les operacions es tanquen si l'oferta no supera la tarifa de xarxa.",
+      "result": "L'estalvi econòmic es reparteix de manera més equitativa entre els membres i millora l'equitat global de la comunitat."
+    },
+    "environmental": {
+      "label": "Prioritat ambiental",
+      "description": "L'excedent d'electricitat s'intercanvia dins la comunitat abans d'exportar-se a la xarxa.",
+      "how": "Cada productor ofereix primer el seu excedent a la comunitat, sense comprovar si millora la tarifa d'exportació. Les ofertes més barates s'aparellen primer amb els compradors que tenen tarifes de compra més altes, tancant l'operació sempre que el preu no superi la seva tarifa de xarxa.",
+      "result": "Augmenta l'autosuficiència local i es redueixen les emissions de gasos d'efecte hivernacle retenint electricitat neta al barri."
+    }
+  },
+  "months": {
+    "january": "Gener",
+    "february": "Febrer",
+    "march": "Març",
+    "april": "Abril",
+    "may": "Maig",
+    "june": "Juny",
+    "july": "Juliol",
+    "august": "Agost",
+    "september": "Setembre",
+    "october": "Octubre",
+    "november": "Novembre",
+    "december": "Desembre",
+    "short": {
+      "january": "Gen",
+      "february": "Feb",
+      "march": "Mar",
+      "april": "Abr",
+      "may": "Mai",
+      "june": "Jun",
+      "july": "Jul",
+      "august": "Ago",
+      "september": "Set",
+      "october": "Oct",
+      "november": "Nov",
+      "december": "Des"
+    },
+    "seasons": {
+      "winter": "Hivern",
+      "spring": "Primavera",
+      "summer": "Estiu",
+      "autumn": "Tardor",
+      "fall": "Tardor"
+    }
+  },
+  "profiles": {
+    "working_couple_2": "Parella treballadora · 2 persones",
+    "family_3_children_5": "Família amb 3 fills · 5 persones",
+    "couple_child_grandparents_5": "Parella, 1 fill i 2 avis · 5 persones",
+    "single_retiree_1": "Persona jubilada · 1 persona",
+    "retired_couple_2": "Parella jubilada · 2 persones"
+  },
+  "tariffs": {
+    "fixed": {
+      "label": "Fixa",
+      "description": "Preus constants de compra i venda per kWh."
+    },
+    "time_of_use": {
+      "label": "Discriminació horària",
+      "description": "Preus diferents per als períodes vall, pla i punta."
+    },
+    "dynamic": {
+      "label": "Dinàmica",
+      "description": "Preus horaris de mercat per defecte o fitxers CSV propis."
+    },
+    "periods": {
+      "offPeak": "Vall",
+      "midPeak": "Pla",
+      "peak": "Punta"
+    },
+    "notConfigured": "No configurada"
+  },
+  "kpiDirections": {
+    "higher": "↑ Com més alt, millor",
+    "lower": "↓ Com més baix, millor",
+    "closestOne": "→ Més proper a 1, millor",
+    "none": "Indicador de referència"
+  },
+  "kpis": {
+    "prosumer": {
+      "label": "Prosumidor",
+      "info": "Identificador únic de cada membre de la comunitat."
+    },
+    "selfSufficiency": {
+      "label": "Autosuficiència",
+      "info": "Part del consum elèctric coberta amb generació pròpia i bateria. Com més alt, millor."
+    },
+    "selfConsumption": {
+      "label": "Autoconsum directe",
+      "info": "Part de la generació pròpia consumida directament, sense passar per bateria. Com més alt, millor."
+    },
+    "gridDependency": {
+      "label": "Dependència de la xarxa",
+      "info": "Part del consum elèctric coberta amb electricitat comprada a la xarxa. Com més baix, millor."
+    },
+    "p2pCoverage": {
+      "label": "Cobertura P2P del consum",
+      "info": "Part del consum elèctric coberta amb electricitat comprada a altres membres (P2P). Com més alt, millor."
+    },
+    "totalLoad": {
+      "label": "Consum total d'electricitat",
+      "info": "Demanda total d'electricitat durant el període seleccionat."
+    },
+    "energySurplus": {
+      "label": "Excedent total d'electricitat",
+      "info": "Excés total d'electricitat generada per sobre del consum propi immediat."
+    },
+    "p2pSurplus": {
+      "label": "Quota d'excedent P2P",
+      "info": "Part de l'excedent intercanviat per P2P en comptes d'exportar-se a la xarxa. Com més alt, millor."
+    },
+    "p2pDeficit": {
+      "label": "Quota de dèficit P2P",
+      "info": "Part del dèficit elèctric (demanda no coberta amb recursos propis) coberta per P2P. Com més alt, millor."
+    },
+    "p2pParticipation": {
+      "label": "Total P2P intercanviat",
+      "info": "Volum total d'electricitat venuda i comprada mitjançant intercanvis P2P."
+    },
+    "netP2p": {
+      "label": "Balanç net P2P",
+      "info": "Electricitat venuda menys comprada per P2P. Positiu indica venedor net."
+    },
+    "sharedEnergy": {
+      "label": "Balanç net amb la xarxa",
+      "info": "Electricitat comprada menys exportada a la xarxa. Negatiu indica exportador net."
+    },
+    "totalFinalBill": {
+      "label": "Factura elèctrica final",
+      "info": "Cost net d'electricitat després de restar els ingressos per venda. Com més baix, millor."
+    },
+    "finalBill": {
+      "label": "Factura elèctrica final",
+      "info": "Cost net d'electricitat després de restar els ingressos per venda. Com més baix, millor."
+    },
+    "totalSaved": {
+      "label": "Estalvi total",
+      "info": "Estalvi respecte a comprar tota l'electricitat consumida a la xarxa. Com més alt, millor."
+    },
+    "saved": {
+      "label": "Estalvi total",
+      "info": "Estalvi respecte a comprar tota l'electricitat consumida a la xarxa. Com més alt, millor."
+    },
+    "baselinePovertyHelp": {
+      "label": "Llars mitjanes equivalents",
+      "info": "Llars mitjanes la factura de xarxa de les quals equival a l'estalvi comunitari. Com més alt, millor."
+    },
+    "billReduction": {
+      "label": "Reducció de la factura",
+      "info": "Percentatge de reducció de la factura respecte a comprar només a la xarxa. Com més alt, millor."
+    },
+    "totalInvested": {
+      "label": "Inversió total",
+      "info": "Cost inicial dels actius de generació i bateria instal·lats."
+    },
+    "profit": {
+      "label": "Rendibilitat de la inversió",
+      "info": "Retorn econòmic respecte a la inversió inicial en el període seleccionat. Com més alt, millor."
+    },
+    "annualProfit": {
+      "label": "Rendibilitat de la inversió",
+      "info": "Retorn econòmic respecte a la inversió inicial en el període seleccionat. Com més alt, millor."
+    },
+    "payback": {
+      "label": "Temps de retorn",
+      "info": "Anys estimats per recuperar la inversió inicial segons el benefici del període. Com més baix, millor."
+    },
+    "fairness": {
+      "label": "Índex d'equitat",
+      "info": "Uniformitat de l'estalvi per unitat generada entre membres. Més proper a 1 és més just."
+    },
+    "selfSufficiencyGap": {
+      "label": "Bretxa d'autosuficiència",
+      "info": "Diferència entre el membre més i menys autosuficient. Com més baix, millor."
+    },
+    "investmentContribution": {
+      "label": "Contribució a la inversió",
+      "info": "Quota del membre sobre la inversió inicial total de la comunitat."
+    },
+    "savingsAppropriation": {
+      "label": "Quota d'estalvi",
+      "info": "Quota del membre sobre l'estalvi elèctric total de la comunitat."
+    },
+    "avoidedEmissions": {
+      "label": "Emissions evitades",
+      "info": "Emissions netes de CO₂-eq evitades respecte a la xarxa, incloent els equips. Com més alt, millor."
+    },
+    "environmentalImpact": {
+      "label": "Impacte ambiental vs. xarxa",
+      "info": "Emissions restants com a proporció de les emissions de comprar-ho tot a la xarxa. Com més baix, millor."
+    },
+    "carbonDebt": {
+      "label": "Deute inicial de carboni",
+      "info": "Emissions inicials de CO₂-eq associades a la fabricació i instal·lació dels equips."
+    },
+    "carbonPayback": {
+      "label": "Temps de retorn de carboni",
+      "info": "Anys estimats perquè les emissions evitades compensin el deute inicial de carboni. Com més baix, millor."
+    },
+    "carbonPaybackTime": {
+      "label": "Temps de retorn de carboni",
+      "info": "Anys estimats perquè les emissions evitades compensin el deute inicial de carboni. Com més baix, millor."
+    }
+  },
+  "home": {
+    "title": "Dissenya, simula i compara comunitats energètiques",
+    "lead": "Avalua l'autoconsum col·lectiu, l'emmagatzematge compartit i les regles de compartició abans d'invertir. Modela resultats tècnics, econòmics, socials i ambientals en un sol espai.",
+    "configureCta": "Configura una simulació",
+    "analyzeCta": "Analitza resultats",
+    "snapshotAria": "Previsualització dels resultats de comunitat amb estalvi total, emissions de CO2 evitades i cobertura mensual del consum",
+    "monthlyCoverage": "Cobertura mensual del consum"
+  },
+  "login": {
+    "loginTitle": "Inicia sessió",
+    "registerTitle": "Crea un compte",
+    "loginSubtitle": "Accedeix a les teves simulacions desades i als resultats de comunitat.",
+    "registerSubtitle": "Desa les teves simulacions i compara escenaris quan vulguis.",
+    "modeAria": "Mode d'autenticació",
+    "tabLogin": "Inicia sessió",
+    "tabRegister": "Crea compte",
+    "name": "Nom",
+    "namePlaceholder": "El teu nom",
+    "email": "Correu electrònic",
+    "emailPlaceholder": "tu@exemple.com",
+    "password": "Contrasenya",
+    "submitting": "Espera un moment...",
+    "errorRequired": "Omple el correu electrònic i la contrasenya.",
+    "errorName": "Introdueix el teu nom.",
+    "errorPassword": "La contrasenya ha de tenir almenys 6 caràcters.",
+    "errorConnect": "No s'ha pogut connectar amb el servidor."
+  },
+  "contact": {
+    "title": "Contacte",
+    "emailTitle": "Envia'ns un correu",
+    "emailText": "Escriu-nos per a suport tècnic, comentaris o dubtes sobre com es configuren i s'avaluen les simulacions.",
+    "emailAlt": "Adreça de correu de contacte",
+    "resourcesTitle": "Recursos útils",
+    "resourcesText": "Potser trobaràs la resposta a la documentació.",
+    "howItWorksDesc": "Com es configuren i s'avaluen les simulacions.",
+    "manualDesc": "Guia per utilitzar l'eina."
+  },
+  "howItWorks": {
+    "title": "Com funciona el simulador",
+    "lead": "Des de les dades horàries fins a la compartició realista d'electricitat entre veïns: descobreix com es modela cada escenari, cicle de bateria i intercanvi abans de comparar resultats.",
+    "ch1": "01 · De les dades als escenaris",
+    "ch1Title": "Convertint les teves dades en simulacions fiables",
+    "ch1P1": "La meteorologia, la demanda i els preus de l'electricitat canvien d'un any a l'altre. A partir de les dades horàries configurades, el simulador aprèn com evolucionen conjuntament el sol, el vent, el consum i els preus, i genera diversos conjunts de <strong>dies sintètics</strong> realistes.",
+    "ch1P2": "En lloc de basar-se en una única execució estàtica, el motor repeteix la simulació diverses vegades amb un conjunt diferent de dies sintètics i fa la mitjana dels resultats per reflectir la variabilitat real. Quan se seleccionen diversos escenaris, tots s'executen sobre els mateixos dies sintètics perquè les comparacions siguin fiables.",
+    "ch1Tip": "<strong>Consell de dades:</strong> Puja dades horàries de la mateixa ubicació i del mateix any natural per preservar aquestes relacions reals.",
+    "svgAria": "Conjunt de dades de la comunitat que es ramifica en diversos conjunts de dies sintètics i convergeix en un resultat mitjà fiable",
+    "svgDataset1": "Dades de",
+    "svgDataset2": "comunitat",
+    "svgSet": "Conjunt sintètic {{n}}",
+    "svgAvg": "Mitjana",
+    "ch2": "02 · Hora a hora",
+    "ch2Title": "Què passa dins de cada hora simulada",
+    "steps": {
+      "own": {
+        "title": "Autoconsum propi",
+        "description": "Cada membre fa servir primer la seva pròpia generació solar i eòlica assignada per cobrir la demanda immediata d'electricitat abans d'interactuar amb ningú més."
+      },
+      "battery": {
+        "title": "Emmagatzematge en bateria",
+        "description": "Si sobra electricitat, es desa a la bateria per utilitzar-la més tard. Quan la generació no cobreix la demanda, la bateria es descarrega per cobrir la diferència."
+      },
+      "p2p": {
+        "title": "Intercanvi intern",
+        "description": "L'excedent o el dèficit restant es posa en comú dins la comunitat i es comparteix entre veïns segons la regla de compartició escollida."
+      },
+      "grid": {
+        "title": "Xarxa externa",
+        "description": "Només l'electricitat restant s'intercanvia amb la xarxa externa. Els excedents s'exporten i la demanda no coberta s'importa a la tarifa de cada membre."
+      }
+    },
+    "ch3": "03 · Regles de compartició",
+    "ch3Title": "Quatre maneres de compartir l'excedent d'electricitat",
+    "ch3Lead": "Tria com es reparteix l'electricitat sobrant entre veïns i observa com aquesta decisió modifica les factures, l'equitat i l'autosuficiència local.",
+    "resultLabel": "RESULTAT:",
+    "ch4": "04 · Resultats",
+    "ch4Title": "Quatre dimensions analítiques",
+    "ch4Lead": "Cada simulació calcula indicadors clars tant per a tota la comunitat com per a cada membre en quatre dimensions analítiques.",
+    "dimensions": {
+      "energy": "Mostra com s'equilibren la demanda i l'excedent entre generació pròpia, compartició i xarxa.",
+      "economics": "Analitza l'estalvi respecte a fer servir només la xarxa i el retorn de la inversió a llarg termini.",
+      "social": "Comprova com de just es reparteixen l'estalvi, la participació i l'autosuficiència entre membres.",
+      "environmental": "Mesura les emissions evitades amb renovables locals enfront de l'impacte d'instal·lar els equips."
+    },
+    "ctaTitle": "A punt per provar la teva comunitat?",
+    "ctaLead": "Configura els teus actius i tarifes o consulta escenaris simulats anteriorment.",
+    "ctaView": "Veure simulacions",
+    "ctaConfigure": "Configura una simulació"
+  },
+  "fileGuide": {
+    "view": "Veure requisits i exemple",
+    "generalRequirements": "Requisits generals",
+    "requiredColumns": "Columnes obligatòries (noms exactes)",
+    "example": "Exemple · {{name}}",
+    "presets": {
+      "generation": {
+        "title": "Instruccions de format CSV · Generació",
+        "rules": [
+          { "label": "Fitxer i separador", "text": "Fitxer .csv estàndard amb columnes separades per punt i coma (;) o coma (,), utilitzant el punt (.) com a separador decimal." },
+          { "label": "Cobertura temporal", "text": "Exactament 1 any natural complet d'hores consecutives (8.760 files, o 8.784 en any de traspàs), sense buits, duplicats ni valors absents." },
+          { "label": "Coherència anual", "text": "S'accepta qualsevol any natural sempre que tots els CSV pujats a la simulació pertanyin al mateix any." }
+        ],
+        "columns": [
+          { "name": "Datetime", "detail": "Marca horària en format YYYY-MM-DD HH:MM:SS (p. ex. 2024-01-01 00:00:00)." },
+          { "name": "Value", "detail": "Generació finita i no negativa en kWh/kW (electricitat produïda per kW instal·lat)." }
+        ]
+      },
+      "consumption": {
+        "title": "Instruccions de format CSV · Consum",
+        "rules": [
+          { "label": "Fitxer i separador", "text": "Fitxer .csv estàndard amb columnes separades per punt i coma (;) o coma (,), utilitzant el punt (.) com a separador decimal." },
+          { "label": "Cobertura temporal", "text": "Exactament 1 any natural complet d'hores consecutives (8.760 files, o 8.784 en any de traspàs), sense buits, duplicats ni valors absents." },
+          { "label": "Coherència anual", "text": "Ha de pertànyer al mateix any natural que la resta de fitxers CSV pujats a la simulació." }
+        ],
+        "columns": [
+          { "name": "Datetime", "detail": "Marca horària en format YYYY-MM-DD HH:MM:SS (p. ex. 2024-01-01 00:00:00)." },
+          { "name": "Value", "detail": "Consum horari d'electricitat finit i no negatiu en kWh." }
+        ]
+      },
+      "price": {
+        "title": "Instruccions de format CSV · Preus horaris de tarifa",
+        "rules": [
+          { "label": "Fitxer i separador", "text": "Fitxer .csv estàndard amb columnes separades per punt i coma (;) o coma (,), utilitzant el punt (.) com a separador decimal." },
+          { "label": "Cobertura temporal", "text": "Exactament 1 any natural complet d'hores consecutives (8.760 files, o 8.784 en any de traspàs), sense buits, duplicats ni valors absents." },
+          { "label": "Coherència anual", "text": "Ha de pertànyer al mateix any natural que la resta de fitxers CSV pujats a la simulació." }
+        ],
+        "columns": [
+          { "name": "Datetime", "detail": "Marca horària en format YYYY-MM-DD HH:MM:SS (p. ex. 2024-01-01 00:00:00)." },
+          { "name": "Value", "detail": "Preu horari finit de l'electricitat en €/kWh. S'admeten preus negatius." }
+        ]
+      },
+      "prosumers": {
+        "title": "Instruccions de format CSV · Importació massiva de prosumidors",
+        "rules": [
+          { "label": "Fitxer i separador", "text": "Fitxer .csv estàndard amb columnes separades per punt i coma (;) o coma (,), utilitzant el punt (.) com a separador decimal." },
+          { "label": "Límit de files", "text": "Entre 1 i 1.000 files de prosumidors (sense comptar la capçalera), amb les 6 columnes a cada fila." }
+        ],
+        "columns": [
+          { "name": "Prosumer ID", "detail": "Identificador únic i no buit per a cada membre (p. ex. P-01)." },
+          { "name": "alpha", "detail": "Quota de comunitat entre 0 i 1. La suma d'alpha de totes les files ha de ser 1.00." },
+          { "name": "pw_pv, pw_wt, ic_B", "detail": "Capacitat instal·lada de FV (kW), eòlica (kW) i bateria (kWh), totes ≥ 0." },
+          { "name": "tariff", "detail": "Codi de tarifa: 1 = Fixa, 2 = Discriminació horària, 3 = Dinàmica." }
+        ]
+      }
+    }
+  },
+  "upload": {
+    "noFile": "Cap fitxer pujat · pendent",
+    "replace": "Substitueix",
+    "uploadFile": "Puja fitxer",
+    "template": "Plantilla",
+    "downloadTitle": "Descarrega {{name}}"
+  },
+  "validation": {
+    "required": "Aquest camp és obligatori.",
+    "nonNegative": "Introdueix 0 o un valor positiu.",
+    "wholePositive": "Introdueix un nombre enter superior a 0.",
+    "csvOnly": "Selecciona un fitxer .csv.",
+    "csvEmpty": "El fitxer CSV seleccionat és buit.",
+    "between0and1": "Introdueix un nombre entre 0 i 1.",
+    "duplicateId": "Aquest ID ja està en ús.",
+    "enterProsumerId": "Introdueix un ID de prosumidor.",
+    "chooseProfile": "Tria un perfil de consum."
+  },
+  "wizard": {
+    "data": {
+      "title": "Dades de generació renovable",
+      "description": "Tria quines dades de generació solar i eòlica vols fer servir per a la simulació.",
+      "defaultTitle": "Prova amb dades per defecte",
+      "defaultDesc": "Explora la simulació amb perfils predefinits de producció solar i eòlica.",
+      "defaultNote": "Barcelona · 1 any de dades horàries.",
+      "customTitle": "Puja les teves pròpies dades",
+      "customDesc": "Puja les dades de producció solar i eòlica de la teva ubicació en format CSV.",
+      "customNote": "Només CSV · dades horàries de generació",
+      "filesTitle": "Fitxers de dades de generació",
+      "filesUploaded": "{{count}} de 2 fitxers pujats",
+      "solarRow": "Producció solar fotovoltaica",
+      "windRow": "Producció eòlica",
+      "solarError": "Puja el fitxer CSV de producció solar.",
+      "windError": "Puja el fitxer CSV de producció eòlica.",
+      "defaultSelected": "Dades per defecte seleccionades",
+      "nextStep": "Pas següent: Comunitat",
+      "filesReady": "Fitxers a punt per continuar",
+      "uploadBoth": "Puja els dos fitxers per continuar"
+    },
+    "community": {
+      "title": "Comunitat",
+      "description": "Configura les instal·lacions de la comunitat, els costos d'inversió i l'estratègia de compartició.",
+      "installationsTitle": "Instal·lacions de la comunitat",
+      "installationsDesc": "Capacitat instal·lada de cada tecnologia compartida per la comunitat.",
+      "costsTitle": "Costos d'inversió",
+      "costsDesc": "Cost d'inversió inicial per a cada tecnologia.",
+      "lifespanTitle": "Vida útil",
+      "lifespanDesc": "Vida útil esperada de cada tecnologia.",
+      "batteryTitle": "Estratègia de la bateria",
+      "batteryDesc": "Preu màxim de l'electricitat al qual la bateria es pot carregar des de la xarxa.",
+      "batteryChargePrice": "Preu màxim de compra per a càrrega",
+      "sharingTitle": "Regla de compartició",
+      "sharingDesc": "Tria com s'assigna i s'intercanvia l'excedent d'electricitat entre membres.",
+      "fieldsCompleted": "{{count}} de 10 camps completats",
+      "footerDetail": "Introdueix els teus valors o continua amb la configuració per defecte.",
+      "example": "p. ex. {{value}}"
+    },
+    "prosumers": {
+      "title": "Prosumidors",
+      "description": "Defineix cada membre de la comunitat: consum, instal·lacions i tarifa elèctrica.",
+      "members": "Membres",
+      "memberConfigured": "Membre configurat",
+      "membersConfigured": "Membres configurats",
+      "totalShare": "Quota total (α)",
+      "validAllocation": "Assignació vàlida",
+      "mustEqualOne": "Ha de sumar 1,00",
+      "importTitle": "Importa prosumidors des de CSV",
+      "importDesc": "Puja un fitxer CSV per carregar tots els membres de cop.",
+      "importRow": "Fitxer CSV de prosumidors",
+      "importSuccess_one": "S'ha carregat {{count}} prosumidor a la taula amb perfils de consum i tarifes per defecte. Pots editar qualsevol membre directament o obrir-ne els detalls complets.",
+      "importSuccess_other": "S'han carregat {{count}} prosumidors a la taula amb perfils de consum i tarifes per defecte. Pots editar qualsevol membre directament o obrir-ne els detalls complets.",
+      "tableTitle": "Membres de la comunitat",
+      "tableDesc": "Edita els valors directament a la taula o obre la configuració completa d'un membre.",
+      "addProsumer": "Afegeix prosumidor",
+      "duplicateTitle": "Duplica prosumidor",
+      "editTitle": "Edita els detalls complets",
+      "deleteTitle": "Elimina prosumidor",
+      "noFileSelected": "Cap fitxer seleccionat",
+      "chooseProfile": "Tria un perfil",
+      "validationSummary": "Revisa els errors marcats: cada membre ha de tenir un ID únic, valors numèrics no negatius, dades de consum i la suma de quotes α ha de ser 1,00.",
+      "status": "{{count}} {{label}} · α = {{alpha}}",
+      "member": "membre",
+      "membersLower": "membres",
+      "nextStep": "Pas següent: Escenaris",
+      "invalidDetail": "Assegura't que tots els membres siguin vàlids i que α sumi 1,00.",
+      "sortAsc": "Ordena {{label}} ascendent",
+      "sortDesc": "Ordena {{label}} descendent",
+      "importErrors": {
+        "headers": "Fes servir la plantilla amb aquestes capçaleres: {{headers}}.",
+        "maxRows": "El backend admet com a màxim 1.000 prosumidors.",
+        "columns": "La fila {{row}} ha de tenir {{count}} columnes.",
+        "idOrTariff": "La fila {{row}} té un ID o codi de tarifa no vàlid.",
+        "numeric": "La fila {{row}} conté un valor numèric no vàlid.",
+        "alpha": "Fila {{row}}: alpha ha d'estar entre 0 i 1.",
+        "duplicates": "El CSV conté ID de prosumidor duplicats.",
+        "generic": "No s'ha pogut importar el fitxer CSV."
+      },
+      "columns": {
+        "id": "ID",
+        "alpha": "QUOTA (α)",
+        "consumption": "CONSUM",
+        "pv": "FV [kW]",
+        "wind": "EÒLICA [kW]",
+        "battery": "BATERIA [kWh]",
+        "tariff": "TARIFA",
+        "actions": "ACCIONS"
+      }
+    },
+    "prosumerForm": {
+      "back": "← Torna a prosumidors",
+      "editTitle": "Edita prosumidor",
+      "addTitle": "Afegeix prosumidor",
+      "editDesc": "Edita el consum, les instal·lacions i la tarifa elèctrica d'aquest membre.",
+      "addDesc": "Configura el consum, les instal·lacions i la tarifa elèctrica d'un nou membre.",
+      "idShareTitle": "Identificació i quota",
+      "idShareDesc": "Defineix un identificador únic i la quota d'aquest membre en les instal·lacions comunitàries.",
+      "prosumerId": "ID del prosumidor",
+      "alphaLabel": "Quota d'instal·lacions comunitàries (α)",
+      "consumptionTitle": "Consum",
+      "consumptionDesc": "Tria un perfil domèstic per defecte o puja el consum horari d'aquest membre.",
+      "defaultProfileTitle": "Perfil per defecte",
+      "defaultProfileDesc": "Explora la simulació amb perfils predefinits de consum domèstic d'1 any.",
+      "customConsumptionDesc": "Puja les dades de consum horari d'aquest membre en format CSV.",
+      "hourlyConsumption": "Consum horari",
+      "consumptionFileError": "Puja el fitxer CSV de consum.",
+      "installationsTitle": "Instal·lacions individuals",
+      "installationsDesc": "Capacitat instal·lada de cada tecnologia propietat d'aquest membre.",
+      "tariffTitle": "Tarifa elèctrica",
+      "tariffDesc": "Tria el tipus de tarifa i introdueix-ne els preus.",
+      "purchasePrice": "Preu de compra",
+      "sellingPrice": "Preu de venda",
+      "hourlyPriceSource": "Origen dels preus horaris",
+      "defaultPricesTitle": "Preus per defecte",
+      "defaultPricesDesc": "Fes servir preus horaris de mercat predefinits (ESIOS 2023).",
+      "customPricesDesc": "Puja els fitxers CSV de preus horaris de compra i venda.",
+      "hourlyPurchase": "Preu horari de compra",
+      "hourlySelling": "Preu horari de venda",
+      "purchaseFileError": "Puja el fitxer CSV de preu de compra.",
+      "sellingFileError": "Puja el fitxer CSV de preu de venda."
+    },
+    "alternatives": {
+      "title": "Escenaris",
+      "description": "Tria els mesos d'avaluació i les regles de compartició que vols comparar a la simulació.",
+      "monthsTitle": "Mesos d'avaluació",
+      "monthsDesc": "Selecciona els mesos que vols incloure a la comparació.",
+      "rulesDesc": "Selecciona les regles per comparar amb la configuració base de la comunitat.",
+      "ofMonths": "de {{total}} mesos",
+      "ofRules": "de {{total}} regles",
+      "combinations": "{{months}} × {{rules}} combinacions",
+      "estimatedRuntime": "Temps estimat",
+      "validationError": "Selecciona com a mínim un mes per continuar.",
+      "configured_one": "{{count}} escenari configurat",
+      "configured_other": "{{count}} escenaris configurats",
+      "nextStep": "Pas següent: Revisió"
+    },
+    "review": {
+      "title": "Revisa i executa",
+      "description": "Comprova el resum de tota la configuració abans de llançar la simulació.",
+      "idTitle": "Identificació de la simulació",
+      "idDesc": "Dona a aquesta execució un nom recognoscible per trobar-la fàcilment als resultats.",
+      "simName": "Nom de la simulació",
+      "simNamePlaceholder": "p. ex. Comunitat de Barcelona",
+      "dataDesc": "Sèries d'entrada de generació renovable.",
+      "solarProduction": "Producció solar",
+      "windProduction": "Producció eòlica",
+      "defaultLabel": "Per defecte",
+      "noFileUploaded": "Cap fitxer pujat",
+      "communityDesc": "Instal·lacions compartides, paràmetres d'inversió i regla base de compartició.",
+      "investmentCost": "Cost d'inversió",
+      "lifespan": "Vida útil",
+      "baselineRule": "Regla base de compartició",
+      "batteryThreshold": "Llindar de càrrega de bateria",
+      "prosumersTitle": "Prosumidors ({{count}})",
+      "prosumersDesc": "Participants, coeficients d'assignació, instal·lacions i tarifes elèctriques.",
+      "noProsumers": "Encara no hi ha prosumidors configurats. Edita el pas 3 per afegir-ne.",
+      "scenariosDesc": "Període d'avaluació i regles de compartició a comparar en la simulació.",
+      "selectedOf": "{{count}} de {{total}} seleccionats",
+      "included": "Inclòs",
+      "excluded": "Exclòs",
+      "noRulesSelected": "Cap regla seleccionada",
+      "summaryAria": "Resum d'execució de la simulació",
+      "communitySize": "Mida de la comunitat",
+      "prosumerSingular": "prosumidor",
+      "prosumerPlural": "prosumidors",
+      "ruleSingular": "regla comparada",
+      "rulePlural": "regles comparades",
+      "totalScenarios": "Total d'escenaris",
+      "estSuffix": "~{{time}} est.",
+      "readyStatus": "A punt per executar la simulació",
+      "incompleteStatus": "Configuració incompleta",
+      "starting": "S'està iniciant…",
+      "runButton": "Simula la comunitat",
+      "errorNoProsumers": "Afegeix com a mínim un prosumidor abans d'executar la simulació.",
+      "errorNoScenarios": "Selecciona com a mínim un mes i una regla abans d'executar.",
+      "pending": "Pendent",
+      "profileNotSelected": "Perfil no seleccionat"
+    },
+    "progress": {
+      "defaultTitle": "Simulació de comunitat",
+      "startedOn": "Iniciada el {{date}} · El servidor està executant la configuració.",
+      "runningDesc": "El servidor està executant la configuració de la comunitat.",
+      "complete": "Simulació completada",
+      "failed": "La simulació ha fallat",
+      "inProgress": "Progrés de la simulació",
+      "waiting": "Esperant el procés de simulació…",
+      "completedCount": "Escenari {{current}} de {{total}} completat.",
+      "failedDefault": "El servidor no ha pogut completar la simulació.",
+      "viewResults": "Veure resultats de la simulació"
+    }
+  },
+  "results": {
+    "eyebrow": "RESULTATS",
+    "communityDefaultRule": "Regla per defecte de la comunitat",
+    "tabs": {
+      "aria": "Vistes de resultats",
+      "community": "Comunitat",
+      "prosumers": "Prosumidors",
+      "prosumerDetail": "Detall prosumidor",
+      "compare": "Compara escenaris"
+    },
+    "errors": {
+      "noSimulation": "No hi ha cap simulació seleccionada.",
+      "noScenarios": "No hi ha escenaris disponibles per a aquesta simulació.",
+      "loadScenarios": "No s'han pogut carregar els escenaris de la simulació.",
+      "loadSimulations": "No s'han pogut carregar les simulacions.",
+      "exportFailed": "No s'han pogut exportar els resultats de la simulació.",
+      "prosumerNotFound": "No s'han trobat resultats per al prosumidor “{{name}}” en aquest període.",
+      "noProsumerResults": "No hi ha resultats de prosumidors disponibles."
+    },
+    "loading": {
+      "scenarios": "S'estan carregant els escenaris...",
+      "scenarioResults": "S'estan carregant els resultats de l'escenari...",
+      "prosumerResults": "S'estan carregant els resultats dels prosumidors...",
+      "simulations": "S'estan carregant les simulacions..."
+    },
+    "charts": {
+      "totalKwh": "TOTAL kWh",
+      "surplusKwh": "EXCEDENT kWh",
+      "totalDemand": "Demanda total (kWh)",
+      "period": "Període",
+      "coverageAria": "Cobertura del consum per període",
+      "coverageInfo": "Passa el ratolí per sobre d'una barra per veure el desglossament. Fes clic a un període per fixar-ne els detalls a sota.",
+      "viewPeriod": "Veure {{period}}",
+      "totalConsumedIn": "Total d'electricitat consumida a {{period}}:",
+      "visualComparison": "Comparació visual",
+      "clearAll": "Esborra tots els gràfics",
+      "closeChart": "Tanca el gràfic",
+      "demandCoverageSubtitle": "Quota de cobertura de la demanda entre prosumidors",
+      "surplusSubtitle": "Distribució de l'excedent elèctric generat entre prosumidors",
+      "avgLocal": "Mitjana cobertura local:",
+      "avgP2p": "Mitjana intercanvi P2P:",
+      "communityAvg": "Mitjana comunitat:",
+      "own": "propi",
+      "gridExportLower": "exportació a xarxa",
+      "local": "local",
+      "negative": "Negatiu (−)",
+      "positive": "Positiu (+)"
+    },
+    "community": {
+      "selfSufficiencyDesc": "Cobertura amb generació pròpia",
+      "totalSavedDesc": "Estalvi comunitari · {{period}}",
+      "fairnessDesc": "Equitat en el repartiment de l'estalvi",
+      "avoidedEmissionsAnnualDesc": "Reducció neta anual de CO₂-eq",
+      "avoidedEmissionsPeriodDesc": "Reducció neta de CO₂-eq a {{period}}",
+      "consumptionDesc": "Cobertura del consum per font · {{period}}",
+      "directSelfConsumptionDesc": "Electricitat generada consumida directament pels propietaris",
+      "surplusDesc": "Distribució de l'excedent d'electricitat generada",
+      "monthlyCoverageTitle": "Cobertura mensual del consum",
+      "monthlyCoverageDesc": "Quota del consum elèctric de la comunitat coberta per cada font cada mes",
+      "seasonalCoverageTitle": "Cobertura estacional del consum",
+      "seasonalCoverageDesc": "Quota del consum elèctric de la comunitat coberta per cada font cada estació",
+      "finalBillAnnualDesc": "Cost net total d'electricitat de la comunitat durant l'any",
+      "finalBillPeriodDesc": "Cost net total d'electricitat de la comunitat a {{period}}",
+      "sameAsWithout": "Pràcticament igual que sense comunitat",
+      "diffVsWithout": "Un {{pct}} {{direction}} que sense comunitat",
+      "higher": "més alta",
+      "lower": "més baixa",
+      "householdsLead": "Equivalent al cost d'electricitat només de la xarxa per a",
+      "billTableMonthlyTitle": "Comparació mensual de la factura elèctrica",
+      "billTableMonthlyDesc": "Comparació del cost d'electricitat amb comunitat i sense cada mes.",
+      "billTableSeasonalTitle": "Comparació estacional de la factura elèctrica",
+      "billTableSeasonalDesc": "Comparació del cost d'electricitat amb comunitat i sense cada estació.",
+      "billTableInfo": "Compara el cost estimat d'electricitat sense comunitat amb el cost real dins la comunitat.",
+      "billWithout": "Factura sense comunitat",
+      "billWith": "Factura amb comunitat",
+      "saved": "Estalviat",
+      "annualTotal": "Total anual",
+      "displayedTotal": "Total dels períodes mostrats",
+      "roiHeading": "Retorn de la inversió",
+      "totalInvestedDesc": "Inversió total en actius energètics comunitaris",
+      "profitDesc": "Retorn de la inversió comunitària per a {{period}}",
+      "paybackDesc": "Temps estimat per recuperar la inversió comunitària",
+      "selfSufficiencyGapDesc": "Diferència entre el membre més i menys autosuficient",
+      "emissionsFewer": "Un {{pct}} menys d'emissions que sense comunitat.",
+      "emissionsEquivalent": "Equivalent al {{pct}} de les emissions de comprar tota l'electricitat a la xarxa.",
+      "carbonPaybackDesc": "Temps per compensar les emissions d'instal·lació",
+      "carbonDebtNote": "Per compensar un deute inicial de carboni de {{value}}",
+      "sortBy": "Ordena per {{label}}"
+    },
+    "prosumers": {
+      "intro": "Selecciona la icona de gràfic de qualsevol columna per comparar prosumidors visualment, o fes clic al nom d'un prosumidor per obrir-ne el detall a <strong>Detall prosumidor</strong>.",
+      "filterTitle": "Filtra prosumidors",
+      "searchPlaceholder": "Cerca un prosumidor...",
+      "searchAria": "Cerca un prosumidor",
+      "noMatches": "Cap prosumidor coincideix amb “{{query}}”.",
+      "noneSelected": "No hi ha cap prosumidor seleccionat. Selecciona'n almenys un per mostrar els indicadors.",
+      "selectAllProsumers": "Selecciona tots els prosumidors",
+      "openDetails": "Obre els detalls de {{name}}",
+      "sortAsc": "Ordena de menor a major",
+      "sortDesc": "Ordena de major a menor",
+      "compareInChart": "Compara aquest indicador en un gràfic",
+      "tableLabel": "{{section}} per prosumidor"
+    },
+    "prosumerDetail": {
+      "selectPrompt": "Selecciona un prosumidor per veure'n els resultats individuals.",
+      "selectPlaceholder": "Selecciona un prosumidor...",
+      "prosumer": "Prosumidor",
+      "totalSavedDesc": "Estalvi del prosumidor · {{period}}",
+      "investmentContributionDesc": "Quota sobre la inversió total de la comunitat",
+      "savingsShareDesc": "Quota sobre l'estalvi total de la comunitat",
+      "p2pDeficitNote": "El P2P cobreix un <strong>{{value}}</strong> del dèficit elèctric (demanda no coberta amb recursos propis).",
+      "p2pSummaryTitle": "Resum d'intercanvi P2P",
+      "p2pSummaryDesc": "Total d'electricitat compartida i rebuda de la comunitat",
+      "gridBalanceDesc": "Compres a la xarxa menys electricitat exportada",
+      "netProducer": "productor net",
+      "netConsumer": "consumidor net",
+      "netExporter": "exportador net",
+      "netImporter": "importador net",
+      "roleBalanced": "Aquest prosumidor està <strong>equilibrat</strong>",
+      "roleIs": "Aquest prosumidor és <strong>{{role}}</strong>",
+      "socialAligned": "Alineat amb la seva contribució a la inversió.",
+      "socialHigher": "Rep una quota d'estalvi superior a la seva contribució a la inversió.",
+      "socialLower": "Rep una quota d'estalvi inferior a la seva contribució a la inversió.",
+      "finalBillAnnualDesc": "Cost net total d'electricitat del prosumidor durant l'any",
+      "finalBillPeriodDesc": "Cost net total d'electricitat del prosumidor a {{period}}",
+      "totalInvestedDesc": "Inversió total en actius energètics del prosumidor",
+      "profitDesc": "Retorn de la inversió del prosumidor per a {{period}}",
+      "paybackDesc": "Temps estimat per recuperar la inversió del prosumidor"
+    },
+    "compare": {
+      "scenariosTitle": "Escenaris per comparar",
+      "scenariosDesc": "Tria una regla de compartició i un període d'avaluació per a cada escenari.",
+      "scenarioLabel": "Escenari {{letter}}",
+      "addScenario": "Afegeix escenari",
+      "removeScenario": "Elimina {{name}}",
+      "customizeTitle": "Personalitza els indicadors",
+      "customizeDesc": "Desplega el catàleg per seleccionar dimensions senceres o indicadors individuals.",
+      "catalogTitle": "Catàleg complet d'indicadors",
+      "comparisonTitle": "Comparació d'indicadors",
+      "comparisonDesc": "Els millors valors de cada indicador es destaquen automàticament.",
+      "kpisCount": "{{count}} KPIs",
+      "indicatorColumn": "Indicador",
+      "emptyTable": "Selecciona indicadors del catàleg i fes clic a “Aplica els filtres”."
+    },
+    "compareSimulations": {
+      "eyebrow": "Resultats · Comparació entre simulacions",
+      "title": "Compara simulacions",
+      "sectionTitle": "Simulacions per comparar",
+      "sectionDesc": "Tria una simulació i una regla de compartició per a cada columna per comparar-les.",
+      "addSimulation": "Afegeix simulació",
+      "comparisonDesc": "Els millors valors de cada indicador es destaquen automàticament.",
+      "openFull": "Obre els resultats complets de {{name}}"
+    },
+    "simulations": {
+      "title": "Resultats de simulacions",
+      "lead": "Selecciona una simulació per consultar-ne els indicadors clau, obrir els resultats detallats o comparar-ne diverses.",
+      "compareBtn": "Compara simulacions",
+      "newBtn": "Nova simulació",
+      "emptyTitle": "Encara no hi ha simulacions",
+      "emptyLead": "Configura i executa la teva primera simulació de comunitat energètica per veure'n els resultats aquí.",
+      "emptyBtn": "Configura la primera simulació",
+      "searchPlaceholder": "Cerca simulacions per nom...",
+      "searchAria": "Cerca simulacions",
+      "sortAria": "Ordena les simulacions",
+      "viewAria": "Mode de visualització",
+      "cards": "Targetes",
+      "chart": "Gràfic",
+      "noMatches": "Cap simulació coincideix amb “{{query}}”.",
+      "count_one": "{{count}} simulació",
+      "count_other": "{{count}} simulacions",
+      "countFiltered": "{{visible}} de {{total}} simulacions",
+      "loadingIndicators": "carregant indicadors ({{loaded}}/{{total}})",
+      "dateUnavailable": "Data no disponible",
+      "statusStopping": "Aturant...",
+      "statusQueued": "En cua",
+      "statusRunning": "En execució",
+      "statusRunningPct": "En execució · {{pct}}%",
+      "statusInProgress": "Simulació en curs",
+      "statusFailed": "Simulació fallida",
+      "statusCancelled": "Simulació cancel·lada",
+      "statusSelected": "Simulació seleccionada",
+      "compare": "Compara",
+      "comparing": "Comparant",
+      "runningProgress": "Escenari {{current}} de {{total}} · Fes clic per veure'n l'estat",
+      "runningGeneric": "Simulació en curs · Fes clic per veure'n l'estat",
+      "noKpiSummary": "Sense resum d'indicadors",
+      "liveStatus": "Estat d'execució en directe",
+      "runningSimulation": "Executant simulació",
+      "completedCount": "Escenari <strong>{{current}}</strong> de <strong>{{total}}</strong> completat",
+      "initializing": "Inicialitzant escenaris de la simulació…",
+      "autoAppear": "Els resultats apareixeran aquí automàticament en acabar.",
+      "cancelBtn": "Cancel·la simulació",
+      "cancellingBtn": "Cancel·lant...",
+      "cancelledBody": "Aquesta simulació s'ha aturat abans de finalitzar.",
+      "failedBody": "La simulació no s'ha pogut completar.",
+      "deleteBtn": "Elimina simulació",
+      "loadingKpis": "S'estan carregant els indicadors clau...",
+      "loadKpisError": "No s'han pogut carregar els resultats d'aquesta simulació.",
+      "keyIndicators": "Indicadors clau",
+      "viewDetailed": "Veure resultats detallats",
+      "addedToCompare": "Afegida a la comparació",
+      "addToCompare": "Afegeix a la comparació",
+      "closePreview": "Tanca la previsualització",
+      "xAxis": "Eix horitzontal (X)",
+      "yAxis": "Eix vertical (Y)",
+      "swapAxes": "Intercanvia els eixos X i Y",
+      "legendSimulation": "Simulació",
+      "legendSelected": "Seleccionada",
+      "legendComparing": "Comparant",
+      "noChartData": "Cap simulació completada té dades per a aquests dos indicadors.",
+      "tooltipHint": "Fes clic per inspeccionar · doble clic per veure resultats",
+      "modalCancelTitle": "Vols cancel·lar la simulació en curs?",
+      "modalCancelDesc": "Segur que vols aturar \"{{name}}\"? Es perdrà el progrés actual.",
+      "modalCancelConfirm": "Atura la simulació",
+      "modalDeleteTitle": "Vols eliminar la simulació definitivament?",
+      "modalDeleteDesc": "Segur que vols eliminar \"{{name}}\"? Aquesta simulació i tots els seus resultats s'esborraran per sempre.",
+      "modalDeleteConfirm": "Elimina per sempre",
+      "sort": {
+        "newest": "Més recents primer",
+        "oldest": "Més antigues primer",
+        "nameAsc": "Nom (A–Z)",
+        "totalSavedDesc": "Major estalvi total",
+        "selfSufficiencyDesc": "Major autosuficiència",
+        "avoidedEmissionsDesc": "Més emissions evitades"
+      },
+      "metrics": {
+        "emissionsReduction": "Reducció d'emissions",
+        "date": "Data d'execució"
+      }
+    }
+  }
+}

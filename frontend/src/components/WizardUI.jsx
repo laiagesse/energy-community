@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { AlertCircle, CheckCircle2, Download, FileUp, Upload } from "lucide-react";
 
 export function RadioCard({
@@ -31,6 +32,7 @@ export function RadioCard({
 }
 
 export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv", disabled = false, templateUrl }) {
+  const { t } = useTranslation();
   const [fileUrl, setFileUrl] = useState(null);
 
   useEffect(() => {
@@ -58,7 +60,7 @@ export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv"
               className="upload-file-chip"
               href={fileUrl}
               download={file.name}
-              title={`Download ${file.name}`}
+              title={t("upload.downloadTitle", { name: file.name })}
             >
               <CheckCircle2 size={14} />
               <span>{file.name}</span>
@@ -72,7 +74,7 @@ export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv"
               <span>{error}</span>
             </span>
           ) : (
-            !file && <span className="upload-placeholder">No file uploaded · pending</span>
+            !file && <span className="upload-placeholder">{t("upload.noFile")}</span>
           )}
         </div>
       </div>
@@ -80,7 +82,7 @@ export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv"
       <div className="upload-actions">
         <label className={`button-secondary upload-button ${disabled ? "is-disabled" : ""}`.trim()}>
           <Upload size={14} />
-          <span>{file ? "Replace" : "Upload file"}</span>
+          <span>{file ? t("upload.replace") : t("upload.uploadFile")}</span>
           <input
             type="file"
             accept={accept}
@@ -96,7 +98,7 @@ export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv"
         {templateUrl && (
           <a className="button-template" href={templateUrl} download>
             <Download size={14} />
-            <span>Template</span>
+            <span>{t("upload.template")}</span>
           </a>
         )}
       </div>
@@ -104,16 +106,19 @@ export function UploadRow({ title, file, onFile, error, accept = ".csv,text/csv"
   );
 }
 
-
-export function DataHeader({ step, totalSteps = 5, eyebrow = "CONFIGURE SIMULATION", title, description, action }) {
-  const showEyebrow = Boolean(eyebrow) || step != null;
+export function DataHeader({ step, totalSteps = 5, eyebrow, title, description, action }) {
+  const { t } = useTranslation();
+  const resolvedEyebrow = eyebrow === undefined ? t("steps.configureEyebrow") : eyebrow;
+  const showEyebrow = Boolean(resolvedEyebrow) || step != null;
 
   return (
     <header className="page-intro">
       {showEyebrow && (
         <span className="eyebrow">
-          {eyebrow}
-          {step != null ? `${eyebrow ? " · " : ""}STEP ${step} OF ${totalSteps}` : ""}
+          {resolvedEyebrow}
+          {step != null
+            ? `${resolvedEyebrow ? " · " : ""}${t("steps.stepOf", { step, total: totalSteps })}`
+            : ""}
         </span>
       )}
       <div className="page-intro-row">
@@ -161,7 +166,7 @@ export function Field({
           name={name}
           type={type}
           value={value ?? ""}
-          onChange={event => onChange?.(event.target.value)}
+          onChange={(event) => onChange?.(event.target.value)}
           onBlur={onBlur}
           onWheel={type === "number" ? (event) => event.currentTarget.blur() : undefined}
           placeholder={placeholder}
@@ -182,9 +187,10 @@ export function Field({
 }
 
 export function DataFooter({
-  step, status, detail, nextLabel = "Next", nextTo, onNext,
+  step, status, detail, nextLabel, nextTo, onNext,
   disabled = false, previousTo,
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [isPending, setIsPending] = useState(false);
   const isBlocked = disabled || isPending;
@@ -197,7 +203,7 @@ export function DataFooter({
         disabled={step <= 1 || isPending}
         onClick={() => previousTo && navigate(previousTo)}
       >
-        Previous
+        {t("common.previous")}
       </button>
       <div className="wizard-status" aria-live="polite">
         <strong>{status}</strong>
@@ -218,7 +224,7 @@ export function DataFooter({
           }
         }}
       >
-        {nextLabel} <span aria-hidden="true">→</span>
+        {nextLabel || t("common.next")} <span aria-hidden="true">→</span>
       </button>
     </footer>
   );

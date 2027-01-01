@@ -1,5 +1,54 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Check, ChevronDown } from "lucide-react";
+
+const P2P_RULE_KEYS = {
+  market: "rules.market.label",
+  p2p_market: "rules.market.label",
+  "one-price": "rules.one-price.label",
+  one_price: "rules.one-price.label",
+  "one price": "rules.one-price.label",
+  p2p_one_price: "rules.one-price.label",
+  social: "rules.social.label",
+  p2p_social: "rules.social.label",
+  environmental: "rules.environmental.label",
+  enviromental: "rules.environmental.label",
+  p2p_environmental: "rules.environmental.label",
+  p2p_enviromental: "rules.environmental.label",
+};
+
+const PERIOD_KEYS = {
+  annual: "common.annual",
+  jan: "months.january",
+  january: "months.january",
+  feb: "months.february",
+  february: "months.february",
+  mar: "months.march",
+  march: "months.march",
+  apr: "months.april",
+  april: "months.april",
+  may: "months.may",
+  jun: "months.june",
+  june: "months.june",
+  jul: "months.july",
+  july: "months.july",
+  aug: "months.august",
+  august: "months.august",
+  sep: "months.september",
+  sept: "months.september",
+  september: "months.september",
+  oct: "months.october",
+  october: "months.october",
+  nov: "months.november",
+  november: "months.november",
+  dec: "months.december",
+  december: "months.december",
+  winter: "months.seasons.winter",
+  spring: "months.seasons.spring",
+  summer: "months.seasons.summer",
+  autumn: "months.seasons.autumn",
+  fall: "months.seasons.fall",
+};
 
 export const P2P_LABELS = {
   market: "Market price",
@@ -15,29 +64,46 @@ export const P2P_LABELS = {
   p2p_enviromental: "Environmental priority",
 };
 
-export function formatRuleLabel(item) {
+export function formatRuleLabel(item, t) {
   if (!item) return "";
 
+  const translateRule = (raw) => {
+    const key = P2P_RULE_KEYS[String(raw || "").trim().toLowerCase()];
+    if (key && typeof t === "function") return t(key);
+    return P2P_LABELS[String(raw || "").trim().toLowerCase()] || raw;
+  };
+
   const factorRule = String(item.factors?.["P2P Method"] ?? "").trim();
-  if (factorRule) {
-    return P2P_LABELS[factorRule.toLowerCase()] || factorRule;
-  }
+  if (factorRule) return translateRule(factorRule);
 
   const rawName = String(item.name ?? "")
-    .replace(/^Experiment\s+\d+\s*[—–-]\s*/i, "")
+    .replace(/^(Experiment|Scenario)\s+\d+\s*[—–-]\s*/i, "")
     .trim();
 
-  if (rawName) {
-    return P2P_LABELS[rawName.toLowerCase()] || rawName;
-  }
+  if (rawName) return translateRule(rawName);
 
-  const rawId = String(item.id ?? "").trim().toLowerCase();
-  return P2P_LABELS[rawId] || item.id || "";
+  const rawId = String(item.id ?? "").trim();
+  return translateRule(rawId) || item.id || "";
 }
 
-export function formatPeriodLabel(item) {
+export function formatPeriodLabel(item, t, short = false) {
   const raw = String(item?.label ?? item?.id ?? "").trim();
   if (!raw) return "";
+  const lower = raw.toLowerCase();
+  const key = PERIOD_KEYS[lower];
+  if (key && typeof t === "function") {
+    if (short && key.startsWith("months.") && !key.startsWith("months.seasons.")) {
+      return t(`months.short.${key.slice("months.".length)}`);
+    }
+    return t(key);
+  }
+  const idKey = PERIOD_KEYS[String(item?.id ?? "").trim().toLowerCase()];
+  if (idKey && typeof t === "function") {
+    if (short && idKey.startsWith("months.") && !idKey.startsWith("months.seasons.")) {
+      return t(`months.short.${idKey.slice("months.".length)}`);
+    }
+    return t(idKey);
+  }
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
@@ -48,10 +114,11 @@ export default function CustomDropdown({
   value,
   onChange,
   disabled = false,
-  placeholder = "Select...",
+  placeholder,
   fullWidth = false,
   labelPosition = "inside",
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
 
@@ -77,7 +144,7 @@ export default function CustomDropdown({
   }, []);
 
   const selectedOption = options.find((opt) => opt.id === value);
-  const displayValue = selectedOption?.label || placeholder;
+  const displayValue = selectedOption?.label || placeholder || t("common.select");
   const isOutsideLabel = labelPosition === "outside";
 
   const dropdownElement = (
@@ -103,7 +170,7 @@ export default function CustomDropdown({
             {selectedOption?.isCommunity && (
               <span
                 className="results-dropdown-community-dot"
-                title="Community default rule"
+                title={t("results.communityDefaultRule")}
                 aria-hidden="true"
               />
             )}
@@ -146,10 +213,10 @@ export default function CustomDropdown({
                       {option.label}
                     </span>
                     {option.isCommunity && (
-                      <span className="results-dropdown-badge">Community</span>
+                      <span className="results-dropdown-badge">{t("common.community")}</span>
                     )}
                     {isOptionDisabled && (
-                      <span className="results-dropdown-hint">In use</span>
+                      <span className="results-dropdown-hint">{t("common.inUse")}</span>
                     )}
                   </span>
 

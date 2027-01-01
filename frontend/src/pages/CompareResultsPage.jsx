@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   Check,
   ChevronDown,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import ResultsPageHeader from "../components/ResultsPageHeader";
 import ResultsTabs from "../components/ResultsTabs";
+import KpiTooltip from "../components/KpiTooltip";
 import CustomDropdown, {
   formatPeriodLabel,
   formatRuleLabel,
@@ -20,6 +22,7 @@ import {
   communityKpiSections,
   defaultSelectedIndicators,
 } from "../data/communityKpiConfig";
+import { formatByFormat } from "../utils/formatKpi";
 
 const SECTION_COLORS = {
   energy: "var(--color-energy)",
@@ -92,83 +95,10 @@ function scenarioPresentation(index) {
       : "";
   return {
     id: `scenario-${index + 1}`,
-    label: `Scenario ${scenarioLetter(index)}`,
+    letter: scenarioLetter(index),
     marker: `${marker}${suffix}`,
     color: SCENARIO_COLORS[index % SCENARIO_COLORS.length],
   };
-}
-
-function formatKpiValue(value, format) {
-  if (value === null || value === undefined || value === "") {
-    return "No data";
-  }
-
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "No data";
-
-  switch (format) {
-    case "percentage":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number * 100)}%`;
-
-    case "pp":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number * 100)} pp`;
-
-    case "currency":
-      return new Intl.NumberFormat("en-GB", {
-        style: "currency",
-        currency: "EUR",
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(number);
-
-    case "energy":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} kWh`;
-
-    case "emissions":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} kg CO₂ eq`;
-
-    case "years":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} years`;
-
-    case "months":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} months`;
-
-    case "households":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} households`;
-
-    case "index":
-      return new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 3,
-        maximumFractionDigits: 3,
-      }).format(number);
-
-    default:
-      return new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 3,
-      }).format(number);
-  }
 }
 
 function getIndicatorValue(indicator, ruleData, periodId) {
@@ -190,13 +120,8 @@ function getIndicatorValue(indicator, ruleData, periodId) {
   const number = Number(raw);
   if (!Number.isFinite(number)) return null;
 
-  if (indicator.alwaysInMonths) {
-    return number / 12;
-  }
-
-  if (indicator.monthsWhenSubAnnual && periodId.toLowerCase() !== "annual") {
-    return number / 12;
-  }
+  if (indicator.alwaysInMonths) return number / 12;
+  if (indicator.monthsWhenSubAnnual && periodId.toLowerCase() !== "annual") return number / 12;
 
   return number;
 }
@@ -207,11 +132,7 @@ function getBestScenarioIndices(indicator, scenarios, ruleKpis) {
 
   const values = scenarios
     .map((scenario, index) => {
-      const raw = getIndicatorValue(
-        indicator,
-        ruleKpis[scenario.ruleId],
-        scenario.period
-      );
+      const raw = getIndicatorValue(indicator, ruleKpis[scenario.ruleId], scenario.period);
       if (raw === null || raw === undefined) return null;
       const value = Number(raw);
       if (!Number.isFinite(value)) return null;
@@ -220,9 +141,7 @@ function getBestScenarioIndices(indicator, scenarios, ruleKpis) {
     .filter(Boolean);
 
   if (values.length < 2) return bestSet;
-
-  const allEqual = values.every((item) => item.value === values[0].value);
-  if (allEqual) return bestSet;
+  if (values.every((item) => item.value === values[0].value)) return bestSet;
 
   let bestScore = Infinity;
   const scored = values.map((item) => {
@@ -244,20 +163,20 @@ function getBestScenarioIndices(indicator, scenarios, ruleKpis) {
 }
 
 export default function CompareResultsPage() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
   const [searchParams] = useSearchParams();
   const simulationId = searchParams.get("simulation");
 
   const [simulationName, setSimulationName] = useState("");
-  const [resolvedSimulationId, setResolvedSimulationId] = useState(
-    simulationId || ""
-  );
+  const [resolvedSimulationId, setResolvedSimulationId] = useState(simulationId || "");
 
   const [scenarios, setScenarios] = useState([]);
   const [availableRules, setAvailableRules] = useState([]);
   const [ruleKpis, setRuleKpis] = useState({});
   const [loadingRules, setLoadingRules] = useState(false);
   const [loadingKpis, setLoadingKpis] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [loadErrorKey, setLoadErrorKey] = useState("");
 
   const sectionsWithColors = communityKpiSections.map((section) => ({
     ...section,
@@ -267,7 +186,7 @@ export default function CompareResultsPage() {
   const allIndicators = sectionsWithColors.flatMap((section) =>
     section.indicators.map((indicator) => ({
       ...indicator,
-      category: section.title,
+      category: t(section.titleKey),
       sectionId: section.id,
       color: section.resolvedColor,
     }))
@@ -277,26 +196,20 @@ export default function CompareResultsPage() {
   const [applied, setApplied] = useState(defaultSelectedIndicators);
   const [catalogOpen, setCatalogOpen] = useState(false);
 
-  const selectedRows = allIndicators.filter((indicator) =>
-    applied.includes(indicator.id)
-  );
+  const selectedRows = allIndicators.filter((indicator) => applied.includes(indicator.id));
 
   const toggleSectionInCatalog = (section) => {
     const ids = section.indicators.map((indicator) => indicator.id);
     const allSelected = ids.every((id) => selected.includes(id));
 
     setSelected((current) =>
-      allSelected
-        ? current.filter((id) => !ids.includes(id))
-        : [...new Set([...current, ...ids])]
+      allSelected ? current.filter((id) => !ids.includes(id)) : [...new Set([...current, ...ids])]
     );
   };
 
   const toggleIndicator = (id) => {
     setSelected((current) =>
-      current.includes(id)
-        ? current.filter((item) => item !== id)
-        : [...current, id]
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
     );
   };
 
@@ -309,12 +222,12 @@ export default function CompareResultsPage() {
         setResolvedSimulationId("");
         setAvailableRules([]);
         setScenarios([]);
-        setLoadError("No simulation selected.");
+        setLoadErrorKey("results.errors.noSimulation");
         return;
       }
 
       setLoadingRules(true);
-      setLoadError("");
+      setLoadErrorKey("");
 
       try {
         const data = await api.getExperiments(simulationId);
@@ -331,7 +244,6 @@ export default function CompareResultsPage() {
         const normalizedRules = rawRules
           .map((item, index) => ({
             ...item,
-            displayLabel: formatRuleLabel(item),
             isCommunity: hasExplicitBaseline
               ? Boolean(item?.is_baseline ?? item?.isBaseline)
               : index === 0,
@@ -347,9 +259,7 @@ export default function CompareResultsPage() {
           const firstRule = normalizedRules[0];
           const firstRulePeriods = getPeriodsForRule(firstRule, fallbackPeriods);
           const defaultPeriodA =
-            firstRulePeriods.find((p) => p.id === "annual")?.id ??
-            firstRulePeriods[0]?.id ??
-            "";
+            firstRulePeriods.find((p) => p.id === "annual")?.id ?? firstRulePeriods[0]?.id ?? "";
 
           initialScenarios.push({
             ...scenarioPresentation(0),
@@ -359,14 +269,9 @@ export default function CompareResultsPage() {
 
           if (normalizedRules.length > 1) {
             const secondRule = normalizedRules[1];
-            const secondRulePeriods = getPeriodsForRule(
-              secondRule,
-              fallbackPeriods
-            );
+            const secondRulePeriods = getPeriodsForRule(secondRule, fallbackPeriods);
             const defaultPeriodB =
-              secondRulePeriods.find((p) => p.id === "annual")?.id ??
-              secondRulePeriods[0]?.id ??
-              "";
+              secondRulePeriods.find((p) => p.id === "annual")?.id ?? secondRulePeriods[0]?.id ?? "";
 
             initialScenarios.push({
               ...scenarioPresentation(1),
@@ -375,8 +280,7 @@ export default function CompareResultsPage() {
             });
           } else if (firstRulePeriods.length > 1) {
             const altPeriod =
-              firstRulePeriods.find((p) => p.id !== defaultPeriodA)?.id ??
-              defaultPeriodA;
+              firstRulePeriods.find((p) => p.id !== defaultPeriodA)?.id ?? defaultPeriodA;
 
             initialScenarios.push({
               ...scenarioPresentation(1),
@@ -390,7 +294,7 @@ export default function CompareResultsPage() {
       } catch (error) {
         console.error("Error loading scenarios:", error);
         if (active) {
-          setLoadError("Could not load simulation scenarios.");
+          setLoadErrorKey("results.errors.loadScenarios");
         }
       } finally {
         if (active) setLoadingRules(false);
@@ -460,43 +364,28 @@ export default function CompareResultsPage() {
         if (scenario.id !== scenarioId) return scenario;
 
         const nextRulePeriods = getPeriodsForRule(nextRule, fallbackPeriods);
-        const keepsCurrentPeriod = nextRulePeriods.some(
-          (p) => p.id === scenario.period
-        );
+        const keepsCurrentPeriod = nextRulePeriods.some((p) => p.id === scenario.period);
 
         let nextPeriod = keepsCurrentPeriod
           ? scenario.period
-          : nextRulePeriods.find((p) => p.id === "annual")?.id ??
-            nextRulePeriods[0]?.id ??
-            "";
+          : nextRulePeriods.find((p) => p.id === "annual")?.id ?? nextRulePeriods[0]?.id ?? "";
 
         const takenByOther = current.some(
           (item) =>
-            item.id !== scenarioId &&
-            item.ruleId === newRuleId &&
-            item.period === nextPeriod
+            item.id !== scenarioId && item.ruleId === newRuleId && item.period === nextPeriod
         );
 
         if (takenByOther) {
           const unusedPeriod = nextRulePeriods.find(
             (p) =>
               !current.some(
-                (item) =>
-                  item.id !== scenarioId &&
-                  item.ruleId === newRuleId &&
-                  item.period === p.id
+                (item) => item.id !== scenarioId && item.ruleId === newRuleId && item.period === p.id
               )
           );
-          if (unusedPeriod) {
-            nextPeriod = unusedPeriod.id;
-          }
+          if (unusedPeriod) nextPeriod = unusedPeriod.id;
         }
 
-        return {
-          ...scenario,
-          ruleId: newRuleId,
-          period: nextPeriod,
-        };
+        return { ...scenario, ruleId: newRuleId, period: nextPeriod };
       })
     );
   };
@@ -504,9 +393,7 @@ export default function CompareResultsPage() {
   const changeScenarioPeriod = (scenarioId, newPeriodId) => {
     setScenarios((current) =>
       current.map((scenario) =>
-        scenario.id === scenarioId
-          ? { ...scenario, period: newPeriodId }
-          : scenario
+        scenario.id === scenarioId ? { ...scenario, period: newPeriodId } : scenario
       )
     );
   };
@@ -557,72 +444,54 @@ export default function CompareResultsPage() {
     const rulePeriods = getPeriodsForRule(rule, fallbackPeriods);
     const periodObj = rulePeriods.find((item) => item.id === scenario.period);
 
-    const ruleText = rule ? rule.displayLabel : "";
+    const ruleText = rule ? formatRuleLabel(rule, t) : "";
     const periodText = periodObj
-      ? formatPeriodLabel(periodObj)
-      : formatPeriodLabel({ id: scenario.period });
+      ? formatPeriodLabel(periodObj, t)
+      : formatPeriodLabel({ id: scenario.period }, t);
 
     return [ruleText, periodText].filter(Boolean).join(" · ");
   };
 
   return (
     <main className="page-width results-page compare-page">
-      <ResultsPageHeader
-        simulationId={resolvedSimulationId}
-        simulationName={simulationName}
-      />
-
+      <ResultsPageHeader simulationId={resolvedSimulationId} simulationName={simulationName} />
       <ResultsTabs />
 
-      {loadError && <p className="results-error">{loadError}</p>}
+      {loadErrorKey && <p className="results-error">{t(loadErrorKey)}</p>}
 
       {loadingRules && (
         <div className="results-status" role="status">
           <span className="results-status-spinner" aria-hidden="true" />
-          <span>Loading simulation scenarios...</span>
+          <span>{t("results.loading.scenarios")}</span>
         </div>
       )}
 
-      {!loadingRules && !loadError && (
+      {!loadingRules && !loadErrorKey && (
         <>
-          {/* SCENARIOS TO COMPARE */}
           <section className="compare-section scenario-section">
             <div className="result-section-heading">
-              <span
-                className="section-marker"
-                style={{ "--marker-color": "var(--color-primary)" }}
-                aria-hidden="true"
-              />
               <div>
-                <h2>Scenarios to compare</h2>
-                <p>
-                  Choose an energy sharing rule and evaluation period for each
-                  scenario.
-                </p>
+                <h2>{t("results.compare.scenariosTitle")}</h2>
+                <p>{t("results.compare.scenariosDesc")}</p>
               </div>
             </div>
 
             <div className="scenario-grid">
               {scenarios.map((scenario) => {
-                const currentRule = availableRules.find(
-                  (item) => item.id === scenario.ruleId
-                );
-                const rulePeriods = getPeriodsForRule(
-                  currentRule,
-                  fallbackPeriods
-                );
+                const currentRule = availableRules.find((item) => item.id === scenario.ruleId);
+                const rulePeriods = getPeriodsForRule(currentRule, fallbackPeriods);
+                const scenarioLabel = t("results.compare.scenarioLabel", {
+                  letter: scenario.letter,
+                });
 
                 const ruleOptions = availableRules.map((rule) => {
-                  const candidatePeriods = getPeriodsForRule(
-                    rule,
-                    fallbackPeriods
-                  );
+                  const candidatePeriods = getPeriodsForRule(rule, fallbackPeriods);
                   const hasAnyFreePeriod = candidatePeriods.some(
                     (p) => !isCombinationTaken(rule.id, p.id, scenario.id)
                   );
                   return {
                     id: rule.id,
-                    label: rule.displayLabel,
+                    label: formatRuleLabel(rule, t),
                     isCommunity: rule.isCommunity,
                     disabled: !hasAnyFreePeriod,
                   };
@@ -630,12 +499,8 @@ export default function CompareResultsPage() {
 
                 const periodOptions = rulePeriods.map((periodItem) => ({
                   id: periodItem.id,
-                  label: formatPeriodLabel(periodItem),
-                  disabled: isCombinationTaken(
-                    scenario.ruleId,
-                    periodItem.id,
-                    scenario.id
-                  ),
+                  label: formatPeriodLabel(periodItem, t),
+                  disabled: isCombinationTaken(scenario.ruleId, periodItem.id, scenario.id),
                 }));
 
                 return (
@@ -645,13 +510,13 @@ export default function CompareResultsPage() {
                         <i style={{ color: scenario.color }} aria-hidden="true">
                           {scenario.marker}
                         </i>
-                        <span>{scenario.label}</span>
+                        <span>{scenarioLabel}</span>
                       </span>
 
                       <button
                         type="button"
                         className="icon-button"
-                        aria-label={`Remove ${scenario.label}`}
+                        aria-label={t("results.compare.removeScenario", { name: scenarioLabel })}
                         disabled={scenarios.length <= 1}
                         onClick={() => removeScenario(scenario.id)}
                       >
@@ -662,29 +527,25 @@ export default function CompareResultsPage() {
                     <div className="scenario-card-fields">
                       <CustomDropdown
                         id={`${scenario.id}-rule-select`}
-                        label="Energy sharing rule"
+                        label={t("common.sharingRule")}
                         labelPosition="outside"
                         options={ruleOptions}
                         value={scenario.ruleId}
-                        onChange={(value) =>
-                          changeScenarioRule(scenario.id, value)
-                        }
+                        onChange={(value) => changeScenarioRule(scenario.id, value)}
                         disabled={!availableRules.length}
-                        placeholder="Select rule"
+                        placeholder={t("common.select")}
                         fullWidth
                       />
 
                       <CustomDropdown
                         id={`${scenario.id}-period-select`}
-                        label="Period"
+                        label={t("common.period")}
                         labelPosition="outside"
                         options={periodOptions}
                         value={scenario.period}
-                        onChange={(value) =>
-                          changeScenarioPeriod(scenario.id, value)
-                        }
+                        onChange={(value) => changeScenarioPeriod(scenario.id, value)}
                         disabled={!periodOptions.length}
-                        placeholder="Select period"
+                        placeholder={t("common.select")}
                         fullWidth
                       />
                     </div>
@@ -700,30 +561,19 @@ export default function CompareResultsPage() {
               disabled={!nextAvailableCombination}
             >
               <Plus size={15} aria-hidden="true" />
-              <span>Add scenario</span>
+              <span>{t("results.compare.addScenario")}</span>
             </button>
           </section>
 
-          {/* CUSTOMIZE INDICATORS */}
           <section className="compare-section indicator-section">
             <div className="result-section-heading">
-              <span
-                className="section-marker"
-                style={{ "--marker-color": "var(--color-primary)" }}
-                aria-hidden="true"
-              />
               <div>
-                <h2>Customize indicators</h2>
-                <p>
-                  Expand the catalogue to select entire dimensions or individual
-                  indicators.
-                </p>
+                <h2>{t("results.compare.customizeTitle")}</h2>
+                <p>{t("results.compare.customizeDesc")}</p>
               </div>
             </div>
 
-            <div
-              className={`indicator-catalog${catalogOpen ? " is-open" : " is-collapsed"}`}
-            >
+            <div className={`indicator-catalog${catalogOpen ? " is-open" : " is-collapsed"}`}>
               <button
                 type="button"
                 className="catalog-heading"
@@ -732,46 +582,37 @@ export default function CompareResultsPage() {
               >
                 <span className="catalog-heading-title">
                   <ListFilter size={15} aria-hidden="true" />
-                  <strong>Full indicator catalogue</strong>
+                  <strong>{t("results.compare.catalogTitle")}</strong>
                   <span className="catalog-count">
-                    {selected.length} / {allIndicators.length} selected
+                    {t("common.selectedCount", {
+                      count: selected.length,
+                      total: allIndicators.length,
+                    })}
                   </span>
                 </span>
                 <span className="catalog-chevron" aria-hidden="true">
-                  {catalogOpen ? (
-                    <ChevronUp size={16} />
-                  ) : (
-                    <ChevronDown size={16} />
-                  )}
+                  {catalogOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </span>
               </button>
 
               {catalogOpen && (
                 <>
                   <div className="catalog-actions">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelected(allIndicators.map((item) => item.id))
-                      }
-                    >
-                      Select all
+                    <button type="button" onClick={() => setSelected(allIndicators.map((item) => item.id))}>
+                      {t("common.selectAll")}
                     </button>
-
                     <button type="button" onClick={() => setSelected([])}>
-                      Deselect all
+                      {t("common.deselectAll")}
                     </button>
                   </div>
 
                   <div className="indicator-groups">
                     {sectionsWithColors.map((section) => {
-                      const selectedInSection = section.indicators.filter(
-                        (indicator) => selected.includes(indicator.id)
+                      const selectedInSection = section.indicators.filter((indicator) =>
+                        selected.includes(indicator.id)
                       ).length;
-                      const allSelected =
-                        selectedInSection === section.indicators.length;
-                      const someSelected =
-                        selectedInSection > 0 && !allSelected;
+                      const allSelected = selectedInSection === section.indicators.length;
+                      const someSelected = selectedInSection > 0 && !allSelected;
 
                       return (
                         <section
@@ -788,11 +629,7 @@ export default function CompareResultsPage() {
                           >
                             <span
                               className={`section-check${
-                                allSelected
-                                  ? " is-checked"
-                                  : someSelected
-                                    ? " is-partial"
-                                    : ""
+                                allSelected ? " is-checked" : someSelected ? " is-partial" : ""
                               }`}
                               aria-hidden="true"
                             >
@@ -802,28 +639,22 @@ export default function CompareResultsPage() {
                                 <Minus size={11} strokeWidth={3} />
                               ) : null}
                             </span>
-                            <span>{section.title}</span>
+                            <span>{t(section.titleKey)}</span>
                             <span className="section-count">
                               {selectedInSection}/{section.indicators.length}
                             </span>
                           </button>
 
-                          {section.indicators.map((indicator) => {
-                            const isChecked = selected.includes(indicator.id);
-                            return (
-                              <label
-                                className="indicator-option"
-                                key={indicator.id}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => toggleIndicator(indicator.id)}
-                                />
-                                <span>{indicator.label}</span>
-                              </label>
-                            );
-                          })}
+                          {section.indicators.map((indicator) => (
+                            <label className="indicator-option" key={indicator.id}>
+                              <input
+                                type="checkbox"
+                                checked={selected.includes(indicator.id)}
+                                onChange={() => toggleIndicator(indicator.id)}
+                              />
+                              <span>{t(indicator.labelKey)}</span>
+                            </label>
+                          ))}
                         </section>
                       );
                     })}
@@ -839,7 +670,7 @@ export default function CompareResultsPage() {
                       }}
                     >
                       <Check size={14} aria-hidden="true" />
-                      <span>Apply filters</span>
+                      <span>{t("common.applyFilters")}</span>
                     </button>
                   </div>
                 </>
@@ -847,27 +678,18 @@ export default function CompareResultsPage() {
             </div>
           </section>
 
-          {/* COMPARISON RESULTS */}
           <section className="compare-section comparison-results">
             <div className="comparison-title-row">
               <div className="result-section-heading">
-                <span
-                  className="section-marker"
-                  style={{ "--marker-color": "var(--color-primary)" }}
-                  aria-hidden="true"
-                />
                 <div>
-                  <h2>Indicator comparison</h2>
-                  <p>
-                    Best-performing scenario values are highlighted automatically
-                    for each indicator.
-                  </p>
+                  <h2>{t("results.compare.comparisonTitle")}</h2>
+                  <p>{t("results.compare.comparisonDesc")}</p>
                 </div>
               </div>
 
               <span className="comparison-kpi-badge">
-                {selectedRows.length} KPIs
-                {loadingKpis ? " · Loading..." : ""}
+                {t("results.compare.kpisCount", { count: selectedRows.length })}
+                {loadingKpis ? ` · ${t("common.loading")}` : ""}
               </span>
             </div>
 
@@ -875,18 +697,17 @@ export default function CompareResultsPage() {
               <table className="comparison-table">
                 <thead>
                   <tr>
-                    <th className="indicator-column">Indicator</th>
+                    <th className="indicator-column">{t("results.compare.indicatorColumn")}</th>
 
                     {scenarios.map((scenario) => (
                       <th key={scenario.id}>
                         <span className="scenario-table-name">
-                          <i
-                            style={{ color: scenario.color }}
-                            aria-hidden="true"
-                          >
+                          <i style={{ color: scenario.color }} aria-hidden="true">
                             {scenario.marker}
                           </i>
-                          <span>{scenario.label}</span>
+                          <span>
+                            {t("results.compare.scenarioLabel", { letter: scenario.letter })}
+                          </span>
                         </span>
                         <small>{getScenarioSubtitle(scenario)}</small>
                       </th>
@@ -896,11 +717,9 @@ export default function CompareResultsPage() {
 
                 <tbody>
                   {selectedRows.map((indicator) => {
-                    const bestIndices = getBestScenarioIndices(
-                      indicator,
-                      scenarios,
-                      ruleKpis
-                    );
+                    const bestIndices = getBestScenarioIndices(indicator, scenarios, ruleKpis);
+                    const label = t(indicator.labelKey);
+                    const info = t(indicator.infoKey);
 
                     return (
                       <tr key={indicator.id}>
@@ -909,17 +728,12 @@ export default function CompareResultsPage() {
                             className="indicator-label-block"
                             style={{ borderColor: indicator.color }}
                           >
-                            <strong>{indicator.label}</strong>
-
-                            <small>
-                              {indicator.direction === "higher"
-                                ? "↑ Higher is better"
-                                : indicator.direction === "lower"
-                                  ? "↓ Lower is better"
-                                  : indicator.direction === "closestOne"
-                                    ? "→ Closer to 1 is better"
-                                    : "Reference indicator"}
-                            </small>
+                            <div className="indicator-label-row">
+                              <KpiTooltip content={info}>
+                                <strong>{label}</strong>
+                              </KpiTooltip>
+                            </div>
+                            <small>{t(`kpiDirections.${indicator.direction || "none"}`)}</small>
                           </div>
                         </td>
 
@@ -934,12 +748,10 @@ export default function CompareResultsPage() {
                             <td key={scenario.id}>
                               <span
                                 className={
-                                  bestIndices.has(index) && value !== null
-                                    ? "best-value"
-                                    : ""
+                                  bestIndices.has(index) && value !== null ? "best-value" : ""
                                 }
                               >
-                                {formatKpiValue(value, indicator.format)}
+                                {formatByFormat(value, indicator.format, lang)}
                               </span>
                             </td>
                           );
@@ -950,12 +762,8 @@ export default function CompareResultsPage() {
 
                   {!selectedRows.length && (
                     <tr>
-                      <td
-                        colSpan={scenarios.length + 1}
-                        className="empty-table"
-                      >
-                        Select indicators from the catalogue and apply the
-                        filters.
+                      <td colSpan={scenarios.length + 1} className="empty-table">
+                        {t("results.compare.emptyTable")}
                       </td>
                     </tr>
                   )}

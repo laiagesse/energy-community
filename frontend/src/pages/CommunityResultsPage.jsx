@@ -1,11 +1,22 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import ResultsTabs from "../components/ResultsTabs";
 import ResultsPageHeader from "../components/ResultsPageHeader";
 import SectionHeading from "../components/SectionHeading";
 import DonutChart from "../components/DonutChart";
 import IndicatorCard from "../components/IndicatorCard";
+import { formatPeriodLabel } from "../components/CustomDropdown";
 import { api } from "../api/api";
+import {
+  formatCurrency,
+  formatEmissions,
+  formatEnergy,
+  formatNumber,
+  formatPercent,
+  formatRatioPercent,
+  formatYears,
+} from "../utils/formatKpi";
 import { ArrowUpRight, BatteryCharging, CircleDollarSign, Home, Leaf, Users } from "lucide-react";
 
 const MONTH_ORDER = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -17,28 +28,13 @@ const colors = {
   environmental: "var(--color-environmental)",
   own: "var(--color-series-own)",
   p2p: "var(--color-series-p2p)",
-  grid: "var(--color-series-grid)"
+  grid: "var(--color-series-grid)",
 };
-
-const formatNumber = (value, maximumFractionDigits = 1) => (
-  Number.isFinite(value)
-    ? value.toLocaleString("en-GB", {
-      minimumFractionDigits: maximumFractionDigits,
-      maximumFractionDigits
-    })
-    : "—"
-);
-
-const formatEuro = value => (
-  Number.isFinite(value)
-    ? `${value.toLocaleString("en-GB", { maximumFractionDigits: 0 })} €`
-    : "—"
-);
 
 function Legend({ items }) {
   return (
     <div className="chart-legend">
-      {items.map(item => (
+      {items.map((item) => (
         <div key={item.label}>
           <i style={{ background: item.color }} />
           <span>{item.label}</span>
@@ -50,6 +46,7 @@ function Legend({ items }) {
 }
 
 export default function CommunityResultsPage() {
+  const { t, i18n } = useTranslation();
   const [searchParams] = useSearchParams();
   const simulationId = searchParams.get("simulation") || "";
   const [simulationName, setSimulationName] = useState("");
@@ -63,12 +60,8 @@ export default function CommunityResultsPage() {
   const [hoveredCoverage, setHoveredCoverage] = useState(null);
   const [selectedCoveragePeriodId, setSelectedCoveragePeriodId] = useState(null);
   const [billSort, setBillSort] = useState({ key: null, direction: "asc" });
-  const [coverageMousePosition, setCoverageMousePosition] = useState({
-    x: 0,
-    y: 0
-  });
+  const [coverageMousePosition, setCoverageMousePosition] = useState({ x: 0, y: 0 });
 
-  // Load the available scenarios for the selector.
   useEffect(() => {
     let cancelled = false;
 
@@ -79,7 +72,7 @@ export default function CommunityResultsPage() {
         setAlternative("");
         setLoadingExperiments(false);
         setLoading(false);
-        setError("No simulation selected.");
+        setError("results.errors.noSimulation");
         return;
       }
       try {
@@ -95,7 +88,7 @@ export default function CommunityResultsPage() {
 
         if (availableExperiments.length === 0) {
           setLoading(false);
-          setError("No scenarios are available for this simulation.");
+          setError("results.errors.noScenarios");
         }
       } catch (err) {
         if (!cancelled) {
@@ -112,7 +105,6 @@ export default function CommunityResultsPage() {
     };
   }, [simulationId]);
 
-  // Load the community KPIs whenever the selected scenario changes.
   useEffect(() => {
     if (!alternative) return;
 
@@ -129,11 +121,10 @@ export default function CommunityResultsPage() {
         if (!cancelled) {
           setCommunityData(data);
           if (data.periods?.length) {
-            setPeriod(current =>
-              data.periods.some(item => item.id === current)
+            setPeriod((current) =>
+              data.periods.some((item) => item.id === current)
                 ? current
-                : data.periods.find(item => item.id === "annual")?.id
-                  ?? data.periods[0].id
+                : data.periods.find((item) => item.id === "annual")?.id ?? data.periods[0].id
             );
           }
         }
@@ -150,21 +141,20 @@ export default function CommunityResultsPage() {
     };
   }, [alternative, simulationId]);
 
+  const lang = i18n.language;
   const periodType = communityData?.period_type ?? null;
   const periods = communityData?.periods ?? [];
-  const selectedPeriodData = periods.find(item => item.id === period);
-  const selectedPeriodLabel = selectedPeriodData?.label ?? "";
-  const periodReference = period === "annual"
-    ? "the year"
-    : selectedPeriodLabel || "the selected period";
-  const periodDisplayLabel = period === "annual"
-    ? "Annual"
-    : selectedPeriodLabel || "Selected-period";
+  const selectedPeriodData = periods.find((item) => item.id === period);
+  const selectedPeriodLabel = selectedPeriodData ? formatPeriodLabel(selectedPeriodData, t) : "";
+  const periodReference =
+    period === "annual" ? t("common.theYear") : selectedPeriodLabel || t("common.theSelectedPeriod");
+  const periodDisplayLabel =
+    period === "annual" ? t("common.annual") : selectedPeriodLabel || t("common.selectedPeriod");
   const kpis = selectedPeriodData?.kpis ?? {};
 
-  const scrollTo = id => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const scrollTo = (id) =>
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
-  // KPIs visuals derivats (només es calculen al frontend)
   const ownResources = (kpis.selfSufficiency?.value ?? 0) * 100;
   const grid = (kpis.gridDependency?.value ?? 0) * 100;
   const p2p = Math.max(0, 100 - ownResources - grid);
@@ -177,86 +167,98 @@ export default function CommunityResultsPage() {
 
   const communityFinalBill = kpis.totalFinalBill?.value;
   const communitySaved = kpis.totalSaved?.value;
-  const billWithoutCommunity = Number.isFinite(communityFinalBill) && Number.isFinite(communitySaved)
-    ? communityFinalBill + communitySaved
-    : null;
-  const communitySavingsPercent = billWithoutCommunity > 0
-    ? (communitySaved / billWithoutCommunity) * 100
-    : null;
-  const emissionsReductionPercent = kpis.environmentalImpact?.value != null
-    ? (1 - kpis.environmentalImpact.value) * 100
-    : null;
+  const billWithoutCommunity =
+    Number.isFinite(communityFinalBill) && Number.isFinite(communitySaved)
+      ? communityFinalBill + communitySaved
+      : null;
+  const communitySavingsPercent =
+    billWithoutCommunity > 0 ? (communitySaved / billWithoutCommunity) * 100 : null;
+  const emissionsReductionPercent =
+    kpis.environmentalImpact?.value != null
+      ? (1 - kpis.environmentalImpact.value) * 100
+      : null;
   const communityCarbonDebt = kpis.carbonDebt?.value ?? null;
 
-  const displayPeriods = periods.filter(item => item.id !== "annual");
-  const coverageData = displayPeriods.map(item => {
+  const ownLabel = t("common.ownResources");
+  const p2pLabel = t("common.p2pExchange");
+  const gridLabel = t("common.grid");
+  const gridExportLabel = t("common.gridExport");
+
+  const displayPeriods = periods.filter((item) => item.id !== "annual");
+  const coverageData = displayPeriods.map((item) => {
     const periodKpis = item.kpis ?? {};
     const periodGrid = (periodKpis.gridDependency?.value ?? 0) * 100;
     const periodOwn = (periodKpis.selfSufficiency?.value ?? 0) * 100;
     const periodP2p = Math.max(0, 100 - periodGrid - periodOwn);
     const periodLoad = periodKpis.totalLoad?.value;
+    const localizedLabel = formatPeriodLabel(item, t);
+    const shortLabel = periodType === "month" ? formatPeriodLabel(item, t, true) : localizedLabel;
 
     return {
       id: item.id,
-      label: item.label,
+      rawLabel: item.label,
+      label: localizedLabel,
+      shortLabel,
       totalLoad: periodLoad,
       grid: periodGrid,
       own: periodOwn,
       p2p: periodP2p,
       gridKwh: periodLoad != null ? (periodLoad * periodGrid) / 100 : null,
       ownKwh: periodLoad != null ? (periodLoad * periodOwn) / 100 : null,
-      p2pKwh: periodLoad != null ? (periodLoad * periodP2p) / 100 : null
+      p2pKwh: periodLoad != null ? (periodLoad * periodP2p) / 100 : null,
     };
   });
 
   const coverageTickCount = 5;
-  const getNiceCoverageStep = value => {
+  const getNiceCoverageStep = (value) => {
     if (value <= 0) return 1;
     const magnitude = 10 ** Math.floor(Math.log10(value));
     const fraction = value / magnitude;
-    const niceFraction = [1, 2, 2.5, 5, 10].find(step => step >= fraction) ?? 10;
+    const niceFraction = [1, 2, 2.5, 5, 10].find((step) => step >= fraction) ?? 10;
     return niceFraction * magnitude;
   };
 
-  const maxTotalLoad = Math.max(0, ...coverageData.map(item => item.totalLoad ?? 0));
-  const hasTotalLoad = coverageData.some(item => item.totalLoad != null);
+  const maxTotalLoad = Math.max(0, ...coverageData.map((item) => item.totalLoad ?? 0));
+  const hasTotalLoad = coverageData.some((item) => item.totalLoad != null);
   const coverageTickSize = getNiceCoverageStep(maxTotalLoad / coverageTickCount);
-  const coverageTickIntervals = maxTotalLoad > 0
-    ? Math.ceil(maxTotalLoad / coverageTickSize)
-    : coverageTickCount;
+  const coverageTickIntervals =
+    maxTotalLoad > 0 ? Math.ceil(maxTotalLoad / coverageTickSize) : coverageTickCount;
   const chartScale = coverageTickSize * coverageTickIntervals;
-  const coverageTickFractionDigits = coverageTickSize < 0.1
-    ? 3
-    : coverageTickSize < 1 ? 2 : 0;
+  const coverageTickFractionDigits = coverageTickSize < 0.1 ? 2 : coverageTickSize < 1 ? 1 : 0;
   const coverageTicks = Array.from({ length: coverageTickIntervals + 1 }, (_, index) => ({
     value: coverageTickSize * index,
-    position: 100 - (index / coverageTickIntervals) * 100
+    position: 100 - (index / coverageTickIntervals) * 100,
   }));
 
-  const selectedCoverage = coverageData.find(item => item.id === selectedCoveragePeriodId);
-
-  const monthIndex = label => MONTH_ORDER.indexOf(String(label).trim().slice(0, 3).toLowerCase());
+  const selectedCoverage = coverageData.find((item) => item.id === selectedCoveragePeriodId);
+  const monthIndex = (label) => MONTH_ORDER.indexOf(String(label).trim().slice(0, 3).toLowerCase());
 
   const billRows = displayPeriods
-    .map(item => {
+    .map((item) => {
       const billWith = item.kpis?.totalFinalBill?.value;
       const saved = item.kpis?.totalSaved?.value;
       const billWithout = billWith != null && saved != null ? billWith + saved : null;
-      return [item.label, billWithout, billWith ?? null, saved ?? null];
+      return {
+        rawLabel: item.label,
+        label: formatPeriodLabel(item, t),
+        values: [billWithout, billWith ?? null, saved ?? null],
+      };
     })
-    .filter(row => periodType !== "month" || MONTH_ORDER.includes(String(row[0]).trim().slice(0, 3).toLowerCase()));
+    .filter(
+      (row) => periodType !== "month" || MONTH_ORDER.includes(String(row.rawLabel).trim().slice(0, 3).toLowerCase())
+    );
 
   const sortedMonthlyBills = [...billRows].sort((a, b) => {
     let result = 0;
     if (billSort.key === null || billSort.key === 0) {
       if (periodType === "month") {
-        result = monthIndex(a[0]) - monthIndex(b[0]);
+        result = monthIndex(a.rawLabel) - monthIndex(b.rawLabel);
       } else if (billSort.key === 0) {
-        result = String(a[0]).localeCompare(String(b[0]), undefined, { numeric: true });
+        result = String(a.label).localeCompare(String(b.label), undefined, { numeric: true });
       }
     } else {
-      const av = a[billSort.key];
-      const bv = b[billSort.key];
+      const av = a.values[billSort.key - 1];
+      const bv = b.values[billSort.key - 1];
       if (av == null || bv == null) {
         result = av == null ? (bv == null ? 0 : 1) : -1;
       } else {
@@ -267,27 +269,26 @@ export default function CommunityResultsPage() {
     return billSort.key === null || billSort.direction === "asc" ? result : -result;
   });
 
-  const sumBillColumn = column => (
-    billRows.length > 0 && billRows.every(row => Number.isFinite(row[column]))
-      ? billRows.reduce((total, row) => total + row[column], 0)
-      : null
-  );
+  const sumBillColumn = (idx) =>
+    billRows.length > 0 && billRows.every((row) => Number.isFinite(row.values[idx]))
+      ? billRows.reduce((total, row) => total + row.values[idx], 0)
+      : null;
 
-  const totalBillWithCommunity = sumBillColumn(2);
-  const totalSaved = sumBillColumn(3);
-  const totalBillWithoutCommunity = (
+  const totalBillWithCommunity = sumBillColumn(1);
+  const totalSaved = sumBillColumn(2);
+  const totalBillWithoutCommunity =
     totalBillWithCommunity != null && totalSaved != null
       ? totalBillWithCommunity + totalSaved
-      : null
-  );
+      : null;
 
-  const hasFullYear = periodType === "month"
-    && billRows.length === MONTH_ORDER.length
-    && MONTH_ORDER.every(month => billRows.some(row => monthIndex(row[0]) === MONTH_ORDER.indexOf(month)));
-  const billTotalLabel = hasFullYear ? "Annual total" : "Total for displayed periods";
+  const hasFullYear =
+    periodType === "month" &&
+    billRows.length === MONTH_ORDER.length &&
+    MONTH_ORDER.every((month) => billRows.some((row) => monthIndex(row.rawLabel) === MONTH_ORDER.indexOf(month)));
+  const billTotalLabel = hasFullYear ? t("results.community.annualTotal") : t("results.community.displayedTotal");
 
-  const toggleBillSort = key => {
-    setBillSort(current => {
+  const toggleBillSort = (key) => {
+    setBillSort((current) => {
       if (current.key !== key) return { key, direction: "asc" };
       if (current.direction === "asc") return { key, direction: "desc" };
       return { key: null, direction: "asc" };
@@ -304,16 +305,18 @@ export default function CommunityResultsPage() {
       activeLabel: segment.label,
       color: segment.color,
       segments: [
-        { label: "Own resources", value: item.own, quantity: item.ownKwh, color: colors.own },
-        { label: "P2P exchange", value: item.p2p, quantity: item.p2pKwh, color: colors.p2p },
-        { label: "Grid", value: item.grid, quantity: item.gridKwh, color: colors.grid }
-      ]
+        { label: ownLabel, value: item.own, quantity: item.ownKwh, color: colors.own },
+        { label: p2pLabel, value: item.p2p, quantity: item.p2pKwh, color: colors.p2p },
+        { label: gridLabel, value: item.grid, quantity: item.gridKwh, color: colors.grid },
+      ],
     });
     setCoverageMousePosition({
       x: event.clientX - rect.left,
-      y: event.clientY - rect.top
+      y: event.clientY - rect.top,
     });
   };
+
+  const renderedError = error ? (error.startsWith("results.") ? t(error) : error) : null;
 
   return (
     <main className="page-width results-page community-results-page">
@@ -333,21 +336,25 @@ export default function CommunityResultsPage() {
       {loading && (
         <div className="results-status" role="status">
           <span className="results-status-spinner" aria-hidden="true" />
-          <span>Loading scenario results...</span>
+          <span>{t("results.loading.scenarioResults")}</span>
         </div>
       )}
-      {error && <p className="results-error" role="alert">{error}</p>}
+      {renderedError && (
+        <p className="results-error" role="alert">
+          {renderedError}
+        </p>
+      )}
 
-      {!loading && !error && (
+      {!loading && !renderedError && (
         <>
           <div className="jump-links">
-            <span>Go to</span>
+            <span>{t("common.goTo")}</span>
             {[
-              { label: "Energy", id: "energy", color: colors.energy },
-              { label: "Economics", id: "economics", color: colors.economic },
-              { label: "Social", id: "social", color: colors.social },
-              { label: "Environmental", id: "environmental", color: colors.environmental }
-            ].map(section => (
+              { label: t("sections.energy.title"), id: "energy", color: colors.energy },
+              { label: t("sections.economics.title"), id: "economics", color: colors.economic },
+              { label: t("sections.social.title"), id: "social", color: colors.social },
+              { label: t("sections.environmental.title"), id: "environmental", color: colors.environmental },
+            ].map((section) => (
               <button
                 key={section.id}
                 type="button"
@@ -362,134 +369,112 @@ export default function CommunityResultsPage() {
           <section className="summary-grid">
             <IndicatorCard
               section="energy"
-              title="Self-sufficiency"
-              description="Own-generation coverage"
-              value={kpis.selfSufficiency ? `${(kpis.selfSufficiency.value * 100).toFixed(1)} %` : "—"}
+              title={t("kpis.selfSufficiency.label")}
+              description={t("results.community.selfSufficiencyDesc")}
+              value={kpis.selfSufficiency ? formatRatioPercent(kpis.selfSufficiency.value, lang) : "—"}
               className="summary-card"
               icon={<BatteryCharging size={14} strokeWidth={2} />}
-              info={
-                <>
-                  <p>Total community demand covered by locally generated energy, either consumed directly or stored in batteries.</p>
-                  <p>Higher values mean less dependence on external electricity.</p>
-                </>
-              }
+              info={t("kpis.selfSufficiency.info")}
             />
             <IndicatorCard
               section="economics"
-              title="Total saved"
-              description={`${periodDisplayLabel} community savings`}
-              value={kpis.totalSaved ? `${kpis.totalSaved.value.toFixed(0)} €` : "—"}
+              title={t("kpis.totalSaved.label")}
+              description={t("results.community.totalSavedDesc", { period: periodDisplayLabel })}
+              value={kpis.totalSaved ? formatCurrency(kpis.totalSaved.value, lang) : "—"}
               className="summary-card"
               icon={<CircleDollarSign size={14} strokeWidth={2} />}
-              info="Savings achieved by the community compared with purchasing all consumed electricity from the grid."
+              info={t("kpis.totalSaved.info")}
             />
             <IndicatorCard
               section="social"
-              title="Fairness index"
-              description="Savings distribution equity"
-              value={kpis.fairness ? kpis.fairness.value.toFixed(3) : "—"}
+              title={t("kpis.fairness.label")}
+              description={t("results.community.fairnessDesc")}
+              value={kpis.fairness ? formatNumber(kpis.fairness.value, 3, lang) : "—"}
               className="summary-card"
               icon={<Users size={14} strokeWidth={2} />}
-              info={
-                <>
-                  <p>Compares members' savings per unit of generation.</p>
-                  <p>Values closer to 1 indicate a more even distribution, while lower values indicate greater differences.</p>
-                </>
-              }
+              info={t("kpis.fairness.info")}
             />
             <IndicatorCard
               section="environmental"
-              title="Avoided emissions"
-              description={period === "annual"
-                ? "Net annual CO₂-eq reduction"
-                : `Net CO₂-eq reduction in ${selectedPeriodLabel || "the selected period"}`}
-              value={kpis.avoidedEmissions ? `${kpis.avoidedEmissions.value.toFixed(0)} kg` : "—"}
+              title={t("kpis.avoidedEmissions.label")}
+              description={
+                period === "annual"
+                  ? t("results.community.avoidedEmissionsAnnualDesc")
+                  : t("results.community.avoidedEmissionsPeriodDesc", {
+                      period: selectedPeriodLabel || t("common.theSelectedPeriod"),
+                    })
+              }
+              value={kpis.avoidedEmissions ? formatEmissions(kpis.avoidedEmissions.value, lang) : "—"}
               className="summary-card"
               icon={<Leaf size={14} strokeWidth={2} />}
-              info={
-                <p>Net CO₂-equivalent emissions avoided after accounting for grid imports and equipment emissions.</p>
-              }
+              info={t("kpis.avoidedEmissions.info")}
             />
           </section>
 
           <section id="energy" className="result-section">
-            <SectionHeading title="Energy" color={colors.energy} />
+            <SectionHeading title={t("sections.energy.title")} color={colors.energy} />
             <div className="energy-cards">
               <IndicatorCard
                 section="energy"
-                title="Community electricity consumption"
-                description={`${selectedPeriodLabel} consumption coverage by energy source`}
-                info={
-                  <p>Shows how total community electricity demand is covered by own resources, grid imports and P2P energy exchanges.</p>
-                }
+                title={t("kpis.totalLoad.label")}
+                description={t("results.community.consumptionDesc", { period: selectedPeriodLabel })}
+                info={t("kpis.totalLoad.info")}
               >
                 <div className="donut-card-content">
                   <DonutChart
-                    totalConsumption={formatNumber(totalLoad, 1)}
-                    label="TOTAL kWh"
+                    totalConsumption={formatNumber(totalLoad, 1, lang)}
+                    label={t("results.charts.totalKwh")}
                     segments={[
                       {
-                        label: "Own resources",
+                        label: ownLabel,
                         value: ownResources,
-                        quantity: formatNumber(totalLoad != null ? (totalLoad * ownResources) / 100 : null, 1),
-                        color: colors.own
+                        quantity: formatNumber(totalLoad != null ? (totalLoad * ownResources) / 100 : null, 1, lang),
+                        color: colors.own,
                       },
                       {
-                        label: "Grid",
+                        label: gridLabel,
                         value: grid,
-                        quantity: formatNumber(totalLoad != null ? (totalLoad * grid) / 100 : null, 1),
-                        color: colors.grid
+                        quantity: formatNumber(totalLoad != null ? (totalLoad * grid) / 100 : null, 1, lang),
+                        color: colors.grid,
                       },
                       {
-                        label: "P2P exchange",
+                        label: p2pLabel,
                         value: p2p,
-                        quantity: formatNumber(totalLoad != null ? (totalLoad * p2p) / 100 : null, 1),
-                        color: colors.p2p
-                      }
+                        quantity: formatNumber(totalLoad != null ? (totalLoad * p2p) / 100 : null, 1, lang),
+                        color: colors.p2p,
+                      },
                     ]}
                   />
 
-                  <Legend items={[
-                    {
-                      label: "Own resources",
-                      value: `${ownResources.toFixed(1)} %`,
-                      color: colors.own
-                    },
-                    {
-                      label: "Grid",
-                      value: `${grid.toFixed(1)} %`,
-                      color: colors.grid
-                    },
-                    {
-                      label: "P2P exchange",
-                      value: `${p2p.toFixed(1)} %`,
-                      color: colors.p2p
-                    }
-                  ]} />
+                  <Legend
+                    items={[
+                      { label: ownLabel, value: formatPercent(ownResources, lang), color: colors.own },
+                      { label: gridLabel, value: formatPercent(grid, lang), color: colors.grid },
+                      { label: p2pLabel, value: formatPercent(p2p, lang), color: colors.p2p },
+                    ]}
+                  />
                 </div>
               </IndicatorCard>
 
               <IndicatorCard
                 section="energy"
-                title="Community direct self-consumption"
-                description="Generated energy consumed directly by its owners"
+                title={t("kpis.selfConsumption.label")}
+                description={t("results.community.directSelfConsumptionDesc")}
                 className="direct-self-consumption-card"
-                value={kpis.selfConsumption?.value != null
-                  ? `${(kpis.selfConsumption.value * 100).toFixed(1)} %`
-                  : "—"}
-                info={
-                  <>
-                    <p>Share of community generation consumed directly, without battery storage.</p>
-                    <p>Higher values mean more generated energy is used locally.</p>
-                  </>
+                value={
+                  kpis.selfConsumption?.value != null
+                    ? formatRatioPercent(kpis.selfConsumption.value, lang)
+                    : "—"
                 }
+                info={t("kpis.selfConsumption.info")}
               >
                 <div className="meter">
                   <span
                     style={{
-                      width: kpis.selfConsumption?.value != null
-                        ? `${Math.min(100, Math.max(0, kpis.selfConsumption.value * 100)).toFixed(1)}%`
-                        : "0%"
+                      width:
+                        kpis.selfConsumption?.value != null
+                          ? `${Math.min(100, Math.max(0, kpis.selfConsumption.value * 100)).toFixed(1)}%`
+                          : "0%",
                     }}
                   />
                 </div>
@@ -497,52 +482,56 @@ export default function CommunityResultsPage() {
 
               <IndicatorCard
                 section="energy"
-                title="Community surplus distribution"
-                description="Distribution of excess generated electricity"
-                info="Shows how the community's surplus electricity is distributed between P2P energy exchanges and exports to the grid."
+                title={t("kpis.energySurplus.label")}
+                description={t("results.community.surplusDesc")}
+                info={t("kpis.p2pSurplus.info")}
               >
                 <div className="donut-card-content">
                   <DonutChart
-                    totalConsumption={formatNumber(totalEnergySurplus, 1)}
-                    label="SURPLUS kWh"
+                    totalConsumption={formatNumber(totalEnergySurplus, 1, lang)}
+                    label={t("results.charts.surplusKwh")}
                     segments={[
                       {
-                        label: "P2P exchange",
+                        label: p2pLabel,
                         value: p2pSurplusPercent,
                         quantity: formatNumber(
                           totalEnergySurplus != null && p2pSurplus != null
                             ? totalEnergySurplus * p2pSurplus
                             : null,
-                          1
+                          1,
+                          lang
                         ),
-                        color: colors.p2p
+                        color: colors.p2p,
                       },
                       {
-                        label: "Grid export",
+                        label: gridExportLabel,
                         value: otherSurplusPercent,
                         quantity: formatNumber(
                           totalEnergySurplus != null && gridExport != null
                             ? totalEnergySurplus * gridExport
                             : null,
-                          1
+                          1,
+                          lang
                         ),
-                        color: colors.grid
-                      }
+                        color: colors.grid,
+                      },
                     ]}
                   />
 
-                  <Legend items={[
-                    {
-                      label: "P2P exchange",
-                      value: p2pSurplusPercent != null ? `${p2pSurplusPercent.toFixed(1)} %` : "—",
-                      color: colors.p2p
-                    },
-                    {
-                      label: "Grid export",
-                      value: otherSurplusPercent != null ? `${otherSurplusPercent.toFixed(1)} %` : "—",
-                      color: colors.grid
-                    }
-                  ]} />
+                  <Legend
+                    items={[
+                      {
+                        label: p2pLabel,
+                        value: p2pSurplusPercent != null ? formatPercent(p2pSurplusPercent, lang) : "—",
+                        color: colors.p2p,
+                      },
+                      {
+                        label: gridExportLabel,
+                        value: otherSurplusPercent != null ? formatPercent(otherSurplusPercent, lang) : "—",
+                        color: colors.grid,
+                      },
+                    ]}
+                  />
                 </div>
               </IndicatorCard>
             </div>
@@ -550,39 +539,45 @@ export default function CommunityResultsPage() {
             {period === "annual" && coverageData.length > 0 && (
               <IndicatorCard
                 section="energy"
-                title="Monthly consumption coverage"
-                description="Share of community consumption covered by each energy source in every month"
+                title={
+                  periodType === "season"
+                    ? t("results.community.seasonalCoverageTitle")
+                    : t("results.community.monthlyCoverageTitle")
+                }
+                description={
+                  periodType === "season"
+                    ? t("results.community.seasonalCoverageDesc")
+                    : t("results.community.monthlyCoverageDesc")
+                }
                 className="chart-card"
-                info="Hover over a bar to inspect its full breakdown. Click a period to pin its consumption details below."
+                info={t("results.charts.coverageInfo")}
               >
                 <div className="chart-heading">
-                  <Legend items={[
-                    { label: "Own resources", color: colors.own },
-                    { label: "P2P exchange", color: colors.p2p },
-                    { label: "Grid", color: colors.grid }
-                  ]} />
+                  <Legend
+                    items={[
+                      { label: ownLabel, color: colors.own },
+                      { label: p2pLabel, color: colors.p2p },
+                      { label: gridLabel, color: colors.grid },
+                    ]}
+                  />
                 </div>
-                <div className="coverage-chart-layout" role="group" aria-label="Consumption coverage by period">
-                  <div className="coverage-y-axis-title">Total demand (kWh)</div>
-                  <div className="coverage-y-axis" aria-label="Total load in kilowatt-hours">
-                    {coverageTicks.map(tick => (
+                <div className="coverage-chart-layout" role="group" aria-label={t("results.charts.coverageAria")}>
+                  <div className="coverage-y-axis-title">{t("results.charts.totalDemand")}</div>
+                  <div className="coverage-y-axis" aria-label={t("results.charts.totalDemand")}>
+                    {coverageTicks.map((tick) => (
                       <span
                         className="coverage-y-tick"
                         key={tick.position}
                         style={{ top: `${tick.position}%` }}
                       >
-                        {hasTotalLoad
-                          ? tick.value.toLocaleString("en-GB", {
-                            maximumFractionDigits: coverageTickFractionDigits
-                          })
-                          : "—"}
+                        {hasTotalLoad ? formatNumber(tick.value, coverageTickFractionDigits, lang) : "—"}
                       </span>
                     ))}
                   </div>
                   <div className="coverage-chart-main">
                     <div className="coverage-plot">
                       <div className="coverage-gridlines" aria-hidden="true">
-                        {coverageTicks.map(tick => (
+                        {coverageTicks.map((tick) => (
                           <span
                             className="coverage-gridline"
                             key={tick.position}
@@ -592,14 +587,15 @@ export default function CommunityResultsPage() {
                       </div>
                       {coverageData.map((item, index) => {
                         const segments = [
-                          { label: "Own resources", value: item.own, quantity: item.ownKwh, color: colors.own },
-                          { label: "P2P exchange", value: item.p2p, quantity: item.p2pKwh, color: colors.p2p },
-                          { label: "Grid", value: item.grid, quantity: item.gridKwh, color: colors.grid }
+                          { label: ownLabel, value: item.own, quantity: item.ownKwh, color: colors.own },
+                          { label: p2pLabel, value: item.p2p, quantity: item.p2pKwh, color: colors.p2p },
+                          { label: gridLabel, value: item.grid, quantity: item.gridKwh, color: colors.grid },
                         ];
                         const isRightAligned = index >= coverageData.length / 2;
-                        const barHeight = item.totalLoad != null && chartScale > 0
-                          ? Math.max(0, (item.totalLoad / chartScale) * 100)
-                          : 0;
+                        const barHeight =
+                          item.totalLoad != null && chartScale > 0
+                            ? Math.max(0, (item.totalLoad / chartScale) * 100)
+                            : 0;
                         const isSelected = selectedCoveragePeriodId === item.id;
 
                         return (
@@ -609,22 +605,24 @@ export default function CommunityResultsPage() {
                             role="button"
                             tabIndex={0}
                             aria-pressed={isSelected}
-                            aria-label={`Select ${item.label}; total consumption ${formatNumber(item.totalLoad, 1)} kWh`}
-                            onClick={() => setSelectedCoveragePeriodId(prev => (prev === item.id ? null : item.id))}
-                            onKeyDown={event => {
+                            aria-label={`${item.label}: ${formatEnergy(item.totalLoad, lang)}`}
+                            onClick={() =>
+                              setSelectedCoveragePeriodId((prev) => (prev === item.id ? null : item.id))
+                            }
+                            onKeyDown={(event) => {
                               if (event.key === "Enter" || event.key === " ") {
                                 event.preventDefault();
-                                setSelectedCoveragePeriodId(prev => (prev === item.id ? null : item.id));
+                                setSelectedCoveragePeriodId((prev) => (prev === item.id ? null : item.id));
                               }
                             }}
                           >
                             <div className="stack-bars" style={{ height: `${barHeight}%` }}>
-                              {segments.map(segment => (
+                              {segments.map((segment) => (
                                 <i
                                   key={segment.label}
                                   style={{ height: `${segment.value}%`, background: segment.color }}
-                                  onMouseEnter={event => showCoverageTooltip(event, item, segment)}
-                                  onMouseMove={event => showCoverageTooltip(event, item, segment)}
+                                  onMouseEnter={(event) => showCoverageTooltip(event, item, segment)}
+                                  onMouseMove={(event) => showCoverageTooltip(event, item, segment)}
                                   onMouseLeave={() => setHoveredCoverage(null)}
                                 />
                               ))}
@@ -637,15 +635,15 @@ export default function CommunityResultsPage() {
                                   "--tooltip-color": hoveredCoverage.color,
                                   left: isRightAligned ? "auto" : `${coverageMousePosition.x}px`,
                                   right: isRightAligned ? ".75rem" : "auto",
-                                  top: `${coverageMousePosition.y}px`
+                                  top: `${coverageMousePosition.y}px`,
                                 }}
                               >
                                 <div className="coverage-tooltip-header">
                                   <strong>{hoveredCoverage.periodLabel}</strong>
-                                  <span>{formatNumber(hoveredCoverage.totalLoad, 1)} kWh</span>
+                                  <span>{formatEnergy(hoveredCoverage.totalLoad, lang)}</span>
                                 </div>
                                 <div className="coverage-tooltip-list">
-                                  {hoveredCoverage.segments.map(seg => (
+                                  {hoveredCoverage.segments.map((seg) => (
                                     <div
                                       key={seg.label}
                                       className={`coverage-tooltip-row${seg.label === hoveredCoverage.activeLabel ? " is-active" : ""}`}
@@ -653,7 +651,7 @@ export default function CommunityResultsPage() {
                                       <i style={{ background: seg.color }} />
                                       <span>{seg.label}</span>
                                       <b>
-                                        {seg.value.toFixed(1)}% ({formatNumber(seg.quantity, 1)} kWh)
+                                        {formatPercent(seg.value, lang)} ({formatEnergy(seg.quantity, lang)})
                                       </b>
                                     </div>
                                   ))}
@@ -666,39 +664,40 @@ export default function CommunityResultsPage() {
                     </div>
                     <div
                       className="coverage-period-labels"
-                      style={{ gridTemplateColumns: `repeat(${Math.max(coverageData.length, 1)}, minmax(0, 1fr))` }}
+                      style={{
+                        gridTemplateColumns: `repeat(${Math.max(coverageData.length, 1)}, minmax(0, 1fr))`,
+                      }}
                     >
-                      {coverageData.map(item => (
+                      {coverageData.map((item) => (
                         <span
                           className={selectedCoveragePeriodId === item.id ? "is-selected" : ""}
                           key={item.id}
                           title={item.label}
                         >
-                          {periodType === "month" ? item.label.slice(0, 3) : item.label}
+                          {item.shortLabel}
                         </span>
                       ))}
                     </div>
-                    <div className="coverage-x-axis-title">Period</div>
+                    <div className="coverage-x-axis-title">{t("results.charts.period")}</div>
                   </div>
                 </div>
                 {selectedCoverage && (
                   <div className="coverage-selected-bar" role="status">
                     <div className="coverage-selected-metrics">
                       <span>
-                        <strong>{selectedCoverage.label}:</strong>{" "}
-                        {formatNumber(selectedCoverage.totalLoad, 1)} kWh total
+                        <strong>{selectedCoverage.label}:</strong> {formatEnergy(selectedCoverage.totalLoad, lang)}
                       </span>
                       <span className="coverage-selected-pill">
                         <i style={{ background: colors.own }} />
-                        Own {selectedCoverage.own.toFixed(1)}% ({formatNumber(selectedCoverage.ownKwh, 1)} kWh)
+                        {ownLabel} {formatPercent(selectedCoverage.own, lang)} ({formatEnergy(selectedCoverage.ownKwh, lang)})
                       </span>
                       <span className="coverage-selected-pill">
                         <i style={{ background: colors.p2p }} />
-                        P2P {selectedCoverage.p2p.toFixed(1)}% ({formatNumber(selectedCoverage.p2pKwh, 1)} kWh)
+                        P2P {formatPercent(selectedCoverage.p2p, lang)} ({formatEnergy(selectedCoverage.p2pKwh, lang)})
                       </span>
                       <span className="coverage-selected-pill">
                         <i style={{ background: colors.grid }} />
-                        Grid {selectedCoverage.grid.toFixed(1)}% ({formatNumber(selectedCoverage.gridKwh, 1)} kWh)
+                        {gridLabel} {formatPercent(selectedCoverage.grid, lang)} ({formatEnergy(selectedCoverage.gridKwh, lang)})
                       </span>
                     </div>
                     <button
@@ -706,7 +705,7 @@ export default function CommunityResultsPage() {
                       className="coverage-inspect-btn"
                       onClick={() => setPeriod(selectedCoverage.id)}
                     >
-                      View {selectedCoverage.label}
+                      {t("results.charts.viewPeriod", { period: selectedCoverage.label })}
                       <ArrowUpRight size={14} strokeWidth={2} />
                     </button>
                   </div>
@@ -716,25 +715,35 @@ export default function CommunityResultsPage() {
           </section>
 
           <section id="economics" className="result-section">
-            <SectionHeading title="Economics" color={colors.economic} />
+            <SectionHeading title={t("sections.economics.title")} color={colors.economic} />
             <div className="economics-summary-grid">
               <IndicatorCard
                 section="economics"
-                title="Community final electricity bill"
+                title={t("kpis.totalFinalBill.label")}
                 className="bill-comparison-card"
-                description={period === "annual"
-                  ? "Total net electricity cost for the community over the year"
-                  : `Total net electricity cost for the community in ${selectedPeriodLabel || "the selected period"}`}
-                value={formatEuro(communityFinalBill)}
-                info="Community's net electricity cost accounting for grid and P2P electricity purchases minus revenue from electricity sold."
+                description={
+                  period === "annual"
+                    ? t("results.community.finalBillAnnualDesc")
+                    : t("results.community.finalBillPeriodDesc", {
+                        period: selectedPeriodLabel || t("common.theSelectedPeriod"),
+                      })
+                }
+                value={formatCurrency(communityFinalBill, lang)}
+                info={t("kpis.totalFinalBill.info")}
               >
                 {communitySavingsPercent != null && (
                   <div className="bill-savings-section">
                     <hr />
                     <strong className="bill-savings-result">
                       {Math.abs(communitySavingsPercent) < 0.05
-                        ? "About the same as without the community"
-                        : `${Math.abs(communitySavingsPercent).toFixed(1)}% ${communitySaved < 0 ? "higher" : "lower"} than without the community`}
+                        ? t("results.community.sameAsWithout")
+                        : t("results.community.diffVsWithout", {
+                            pct: formatPercent(Math.abs(communitySavingsPercent), lang),
+                            direction:
+                              communitySaved < 0
+                                ? t("results.community.higher")
+                                : t("results.community.lower"),
+                          })}
                     </strong>
                   </div>
                 )}
@@ -742,10 +751,10 @@ export default function CommunityResultsPage() {
 
               <IndicatorCard
                 section="economics"
-                title="Total saved"
-                description={`${periodDisplayLabel} community savings`}
-                value={formatEuro(kpis.totalSaved?.value)}
-                info="Savings achieved by the community compared with purchasing all consumed electricity from the grid."
+                title={t("kpis.totalSaved.label")}
+                description={t("results.community.totalSavedDesc", { period: periodDisplayLabel })}
+                value={formatCurrency(kpis.totalSaved?.value, lang)}
+                info={t("kpis.totalSaved.info")}
               >
                 <hr />
                 <div className="households-equivalence">
@@ -753,10 +762,10 @@ export default function CommunityResultsPage() {
                     <Home size={18} strokeWidth={2} />
                   </span>
                   <div className="households-copy">
-                    <p className="card-description">Equivalent to the grid-only electricity costs for</p>
+                    <p className="card-description">{t("results.community.householdsLead")}</p>
                     <strong className="households-number">
                       {kpis.baselinePovertyHelp?.value != null
-                        ? `${kpis.baselinePovertyHelp.value.toFixed(1)} average households`
+                        ? `${formatNumber(kpis.baselinePovertyHelp.value, 1, lang)} ${t("common.averageHouseholds")}`
                         : "—"}
                     </strong>
                   </div>
@@ -767,21 +776,37 @@ export default function CommunityResultsPage() {
             {period === "annual" && billRows.length > 0 && (
               <IndicatorCard
                 section="economics"
-                title="Monthly electricity bill comparison"
-                description="Comparison of electricity costs with and without the community across each month."
+                title={
+                  periodType === "season"
+                    ? t("results.community.billTableSeasonalTitle")
+                    : t("results.community.billTableMonthlyTitle")
+                }
+                description={
+                  periodType === "season"
+                    ? t("results.community.billTableSeasonalDesc")
+                    : t("results.community.billTableMonthlyDesc")
+                }
                 className="table-card"
-                info="Compares the estimated electricity costs without the community with the actual costs under the community energy-sharing model. The difference represents the savings achieved in each period."
+                info={t("results.community.billTableInfo")}
               >
                 <div className="table-scroll">
                   <table className="results-table bill-comparison-table">
                     <thead>
                       <tr>
                         {[
-                          { label: periodType === "month" ? "Month" : periodType === "season" ? "Season" : "Period", key: 0 },
-                          { label: "Bill without community", key: 1 },
-                          { label: "Bill with community", key: 2 },
-                          { label: "Saved", key: 3 }
-                        ].map(col => {
+                          {
+                            label:
+                              periodType === "month"
+                                ? t("common.month")
+                                : periodType === "season"
+                                  ? t("common.season")
+                                  : t("common.period"),
+                            key: 0,
+                          },
+                          { label: t("results.community.billWithout"), key: 1 },
+                          { label: t("results.community.billWith"), key: 2 },
+                          { label: t("results.community.saved"), key: 3 },
+                        ].map((col) => {
                           const isAsc = billSort.key === col.key && billSort.direction === "asc";
                           const isDesc = billSort.key === col.key && billSort.direction === "desc";
                           return (
@@ -793,7 +818,7 @@ export default function CommunityResultsPage() {
                                 type="button"
                                 className="table-sort-heading-btn"
                                 onClick={() => toggleBillSort(col.key)}
-                                title={`Sort by ${col.label}`}
+                                title={t("results.community.sortBy", { label: col.label })}
                               >
                                 <span>{col.label}</span>
                                 <span className="table-sort-triangles" aria-hidden="true">
@@ -808,24 +833,26 @@ export default function CommunityResultsPage() {
                     </thead>
                     <tbody>
                       {sortedMonthlyBills.map((row, index) => {
-                        const isNegativeSaving = Number.isFinite(row[3]) && row[3] < 0;
+                        const isNegativeSaving = Number.isFinite(row.values[2]) && row.values[2] < 0;
                         return (
-                          <tr key={`${row[0]}-${index}`}>
-                            <td>{row[0]}</td>
-                            <td>{formatEuro(row[1])}</td>
-                            <td>{formatEuro(row[2])}</td>
+                          <tr key={`${row.rawLabel}-${index}`}>
+                            <td>{row.label}</td>
+                            <td>{formatCurrency(row.values[0], lang)}</td>
+                            <td>{formatCurrency(row.values[1], lang)}</td>
                             <td className={`saving-cell${isNegativeSaving ? " is-negative" : ""}`}>
-                              {formatEuro(row[3])}
+                              {formatCurrency(row.values[2], lang)}
                             </td>
                           </tr>
                         );
                       })}
                       <tr className="total-row">
                         <td>{billTotalLabel}</td>
-                        <td>{formatEuro(totalBillWithoutCommunity)}</td>
-                        <td>{formatEuro(totalBillWithCommunity)}</td>
-                        <td className={`saving-cell${Number.isFinite(totalSaved) && totalSaved < 0 ? " is-negative" : ""}`}>
-                          {formatEuro(totalSaved)}
+                        <td>{formatCurrency(totalBillWithoutCommunity, lang)}</td>
+                        <td>{formatCurrency(totalBillWithCommunity, lang)}</td>
+                        <td
+                          className={`saving-cell${Number.isFinite(totalSaved) && totalSaved < 0 ? " is-negative" : ""}`}
+                        >
+                          {formatCurrency(totalSaved, lang)}
                         </td>
                       </tr>
                     </tbody>
@@ -836,64 +863,61 @@ export default function CommunityResultsPage() {
 
             <div className="economics-subsection">
               <div className="economics-subsection-heading">
-                <h3>Return on investment</h3>
+                <h3>{t("results.community.roiHeading")}</h3>
               </div>
 
               <div className="economics-summary-grid roi-summary-grid">
                 <IndicatorCard
                   section="economics"
-                  title="Total invested"
-                  description="Total investment in community energy assets"
-                  value={formatEuro(kpis.totalInvested?.value)}
-                  info="Upfront cost of installed generation and battery capacity."
+                  title={t("kpis.totalInvested.label")}
+                  description={t("results.community.totalInvestedDesc")}
+                  value={formatCurrency(kpis.totalInvested?.value, lang)}
+                  info={t("kpis.totalInvested.info")}
                 />
 
                 <IndicatorCard
                   section="economics"
-                  title="Community profit"
-                  description={`Return on the community investment for ${periodReference}`}
-                  value={kpis.profit?.value != null
-                    ? `${(kpis.profit.value * 100).toFixed(1)} %`
-                    : "—"}
-                  info="Indicates how much financial benefit the community generates from its investment."
+                  title={t("kpis.profit.label")}
+                  description={t("results.community.profitDesc", { period: periodReference })}
+                  value={kpis.profit?.value != null ? formatRatioPercent(kpis.profit.value, lang) : "—"}
+                  info={t("kpis.profit.info")}
                 />
 
                 <IndicatorCard
                   section="economics"
-                  title="Community payback time"
-                  description="Estimated time to recover the community investment"
-                  value={kpis.payback?.value != null
-                    ? `${(period === "annual" ? kpis.payback.value : kpis.payback.value / 12).toFixed(1)} years`
-                    : "—"}
-                  info="Estimates how long it takes for the community to recover its initial investment, based on the profit generated over the selected period."
+                  title={t("kpis.payback.label")}
+                  description={t("results.community.paybackDesc")}
+                  value={
+                    kpis.payback?.value != null
+                      ? formatYears(
+                          period === "annual" ? kpis.payback.value : kpis.payback.value / 12,
+                          lang
+                        )
+                      : "—"
+                  }
+                  info={t("kpis.payback.info")}
                 />
               </div>
             </div>
           </section>
 
           <section id="social" className="result-section">
-            <SectionHeading title="Social" color={colors.social} />
+            <SectionHeading title={t("sections.social.title")} color={colors.social} />
             <div className="two-cards">
               <IndicatorCard
                 section="social"
-                title="Fairness index"
-                description="Equity in the distribution of community savings"
-                value={kpis.fairness?.value != null
-                  ? kpis.fairness.value.toFixed(3)
-                  : "—"}
-                info={
-                  <>
-                    <p>Compares members' savings per unit of generation.</p>
-                    <p>Values closer to 1 indicate a more even distribution, while lower values indicate greater differences.</p>
-                  </>
-                }
+                title={t("kpis.fairness.label")}
+                description={t("results.community.fairnessDesc")}
+                value={kpis.fairness?.value != null ? formatNumber(kpis.fairness.value, 3, lang) : "—"}
+                info={t("kpis.fairness.info")}
               >
                 <div className="meter">
                   <span
                     style={{
-                      width: kpis.fairness?.value != null
-                        ? `${Math.min(100, Math.max(0, kpis.fairness.value * 100)).toFixed(1)}%`
-                        : "0%"
+                      width:
+                        kpis.fairness?.value != null
+                          ? `${Math.min(100, Math.max(0, kpis.fairness.value * 100)).toFixed(1)}%`
+                          : "0%",
                     }}
                   />
                 </div>
@@ -901,42 +925,52 @@ export default function CommunityResultsPage() {
 
               <IndicatorCard
                 section="social"
-                title="Self-sufficiency gap"
-                description="Difference between the most and least self-sufficient participant"
-                value={kpis.selfSufficiencyGap?.value != null
-                  ? `${(kpis.selfSufficiencyGap.value * 100).toFixed(1)} pp`
-                  : "—"}
-                info="Gap between the highest and lowest member self-sufficiency. Smaller gaps mean more similar self-sufficiency."
+                title={t("kpis.selfSufficiencyGap.label")}
+                description={t("results.community.selfSufficiencyGapDesc")}
+                value={
+                  kpis.selfSufficiencyGap?.value != null
+                    ? `${formatNumber(kpis.selfSufficiencyGap.value * 100, 1, lang)} pp`
+                    : "—"
+                }
+                info={t("kpis.selfSufficiencyGap.info")}
               />
             </div>
           </section>
 
           <section id="environmental" className="result-section">
-            <SectionHeading title="Environmental" color={colors.environmental} />
+            <SectionHeading title={t("sections.environmental.title")} color={colors.environmental} />
             <div className="two-cards">
               <IndicatorCard
                 section="environmental"
-                title="Avoided emissions"
-                description={period === "annual"
-                  ? "Net annual CO₂-equivalent reduction"
-                  : `Net CO₂-equivalent reduction in ${selectedPeriodLabel || "the selected period"}`}
-                className="emissions-card"
-                value={kpis.avoidedEmissions?.value != null
-                  ? `${kpis.avoidedEmissions.value.toLocaleString("en-GB", { maximumFractionDigits: 0 })} kg`
-                  : "—"}
-                info={
-                  <p>Net CO₂-equivalent emissions avoided after accounting for grid imports and equipment emissions.</p>
+                title={t("kpis.avoidedEmissions.label")}
+                description={
+                  period === "annual"
+                    ? t("results.community.avoidedEmissionsAnnualDesc")
+                    : t("results.community.avoidedEmissionsPeriodDesc", {
+                        period: selectedPeriodLabel || t("common.theSelectedPeriod"),
+                      })
                 }
+                className="emissions-card"
+                value={
+                  kpis.avoidedEmissions?.value != null
+                    ? formatEmissions(kpis.avoidedEmissions.value, lang)
+                    : "—"
+                }
+                info={t("kpis.avoidedEmissions.info")}
               >
                 <div className="emissions-explainer">
                   <strong>
                     {emissionsReductionPercent != null
-                      ? `${emissionsReductionPercent.toFixed(0)}% fewer emissions than without the community.`
+                      ? t("results.community.emissionsFewer", {
+                          pct: formatPercent(emissionsReductionPercent, lang),
+                        })
                       : "—"}
                   </strong>
                   <p>
                     {kpis.environmentalImpact?.value != null
-                      ? `Equivalent to ${(kpis.environmentalImpact.value * 100).toFixed(0)}% of the emissions generated by purchasing all energy from the grid.`
+                      ? t("results.community.emissionsEquivalent", {
+                          pct: formatRatioPercent(kpis.environmentalImpact.value, lang),
+                        })
                       : "—"}
                   </p>
                 </div>
@@ -944,18 +978,22 @@ export default function CommunityResultsPage() {
 
               <IndicatorCard
                 section="environmental"
-                title="Carbon payback time"
-                description="Time to offset installation emissions"
-                value={kpis.carbonPaybackTime?.value != null
-                  ? `${(kpis.carbonPaybackTime.value / 12).toFixed(1)} years`
-                  : "—"}
-                info="Estimates how long it takes for avoided emissions to offset the initial emissions generated by the equipment installation."
+                title={t("kpis.carbonPaybackTime.label")}
+                description={t("results.community.carbonPaybackDesc")}
+                value={
+                  kpis.carbonPaybackTime?.value != null
+                    ? formatYears(kpis.carbonPaybackTime.value / 12, lang)
+                    : "—"
+                }
+                info={t("kpis.carbonPaybackTime.info")}
               >
                 <div className="carbon-payback-section">
                   <hr />
                   <strong className="bill-savings-result">
                     {communityCarbonDebt != null
-                      ? `To offset an upfront carbon debt of ${formatNumber(communityCarbonDebt, 0)} kg CO₂-eq`
+                      ? t("results.community.carbonDebtNote", {
+                          value: formatEmissions(communityCarbonDebt, lang),
+                        })
                       : "—"}
                   </strong>
                 </div>

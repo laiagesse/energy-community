@@ -1,23 +1,14 @@
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import { getKpiMeta } from "../utils/prosumerKpiMeta";
+import { formatKpiValue, formatNumber, formatPercent, getKpiDecimals } from "../utils/formatKpi";
 
 const COVERAGE_KEYS = ["selfSufficiency", "gridDependency"];
 const SURPLUS_KEY = "p2pSurplus";
 const DIVERGING_KEYS = ["netP2p", "sharedEnergy"];
 const PAYBACK_KEYS = new Set(["payback"]);
 const CARBON_PAYBACK_KEYS = new Set(["carbonPayback"]);
-
-const COVERAGE_SEGMENTS = [
-  { key: "own", label: "Self-sufficiency", color: "var(--color-series-own)" },
-  { key: "p2p", label: "P2P exchange", color: "var(--color-series-p2p)" },
-  { key: "grid", label: "Grid dependency", color: "var(--color-series-grid)" },
-];
-
-const SURPLUS_SEGMENTS = [
-  { key: "p2p", label: "P2P exchange", color: "var(--color-series-p2p)" },
-  { key: "grid", label: "Grid export", color: "var(--color-series-grid)" },
-];
 
 const numberOrNull = (value) => {
   if (value === null || value === undefined || value === "") return null;
@@ -34,21 +25,9 @@ function getScaledValue(raw, key, period) {
   return scaled;
 }
 
-function getKpiUnit(key) {
-  if (PAYBACK_KEYS.has(key) || CARBON_PAYBACK_KEYS.has(key)) return "years";
+function getKpiUnit(key, t) {
+  if (PAYBACK_KEYS.has(key) || CARBON_PAYBACK_KEYS.has(key)) return t("common.years");
   return getKpiMeta(key).unit;
-}
-
-function formatNumber(value, maxDecimals = 2) {
-  return value.toLocaleString(undefined, { maximumFractionDigits: maxDecimals });
-}
-
-function formatValue(value, key, period) {
-  if (value === null) return "—";
-  const displayValue = getScaledValue(value, key, period);
-  if (displayValue === null) return "—";
-  const unit = getKpiUnit(key);
-  return `${formatNumber(displayValue, 2)} ${unit}`;
 }
 
 function getNiceAxisMax(maxValue) {
@@ -94,6 +73,7 @@ function getSurplus(row) {
 }
 
 function ProsumerLabel({ name, onProsumerClick }) {
+  const { t } = useTranslation();
   if (!onProsumerClick) {
     return <strong className="kpi-chart-prosumer">{name}</strong>;
   }
@@ -102,7 +82,7 @@ function ProsumerLabel({ name, onProsumerClick }) {
       type="button"
       className="kpi-chart-prosumer kpi-chart-prosumer-btn"
       onClick={() => onProsumerClick(name)}
-      title={`Open ${name} details`}
+      title={t("results.prosumers.openDetails", { name })}
     >
       {name}
     </button>
@@ -110,7 +90,14 @@ function ProsumerLabel({ name, onProsumerClick }) {
 }
 
 function CoverageChart({ rows, onProsumerClick }) {
+  const { t, i18n } = useTranslation();
   const [hoveredProsumer, setHoveredProsumer] = useState(null);
+
+  const COVERAGE_SEGMENTS = [
+    { key: "own", label: t("kpis.selfSufficiency.label"), color: "var(--color-series-own)" },
+    { key: "p2p", label: t("common.p2pExchange"), color: "var(--color-series-p2p)" },
+    { key: "grid", label: t("kpis.gridDependency.label"), color: "var(--color-series-grid)" },
+  ];
 
   const enrichedRows = useMemo(
     () =>
@@ -148,7 +135,10 @@ function CoverageChart({ rows, onProsumerClick }) {
         </div>
         {averages && (
           <span className="kpi-chart-summary-pill">
-            Avg. local coverage: <strong>{averages.local.toFixed(1)}%</strong> ({averages.own.toFixed(1)}% own + {averages.p2p.toFixed(1)}% P2P)
+            {t("results.charts.avgLocal")}{" "}
+            <strong>{formatPercent(averages.local, i18n.language)}</strong> (
+            {formatPercent(averages.own, i18n.language)} {t("results.charts.own")} +{" "}
+            {formatPercent(averages.p2p, i18n.language)} P2P)
           </span>
         )}
       </div>
@@ -204,7 +194,7 @@ function CoverageChart({ rows, onProsumerClick }) {
                     <div
                       className="kpi-coverage-track"
                       role="img"
-                      aria-label={`${prosumer}: Self-sufficiency ${coverage.own.toFixed(1)}%, P2P exchange ${coverage.p2p.toFixed(1)}%, Grid dependency ${coverage.grid.toFixed(1)}%`}
+                      aria-label={`${prosumer}: ${COVERAGE_SEGMENTS[0].label} ${formatPercent(coverage.own, i18n.language)}, ${COVERAGE_SEGMENTS[1].label} ${formatPercent(coverage.p2p, i18n.language)}, ${COVERAGE_SEGMENTS[2].label} ${formatPercent(coverage.grid, i18n.language)}`}
                     >
                       {COVERAGE_SEGMENTS.map((segment) => (
                         <span
@@ -222,20 +212,22 @@ function CoverageChart({ rows, onProsumerClick }) {
                       <div className="kpi-coverage-tooltip" role="tooltip">
                         <div className="kpi-coverage-tooltip-title">
                           <strong>{prosumer}</strong>
-                          <span>{coverage.local.toFixed(1)}% local</span>
+                          <span>
+                            {formatPercent(coverage.local, i18n.language)} {t("results.charts.local")}
+                          </span>
                         </div>
                         {COVERAGE_SEGMENTS.map((segment) => (
                           <div className="kpi-coverage-tooltip-row" key={segment.key}>
                             <i style={{ backgroundColor: segment.color }} />
                             <span>{segment.label}</span>
-                            <b>{coverage[segment.key].toFixed(1)}%</b>
+                            <b>{formatPercent(coverage[segment.key], i18n.language)}</b>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
                 ) : (
-                  <span className="kpi-chart-no-data">No data</span>
+                  <span className="kpi-chart-no-data">{t("common.noData")}</span>
                 )}
               </div>
             );
@@ -247,7 +239,13 @@ function CoverageChart({ rows, onProsumerClick }) {
 }
 
 function SurplusChart({ rows, onProsumerClick }) {
+  const { t, i18n } = useTranslation();
   const [hoveredProsumer, setHoveredProsumer] = useState(null);
+
+  const SURPLUS_SEGMENTS = [
+    { key: "p2p", label: t("common.p2pExchange"), color: "var(--color-series-p2p)" },
+    { key: "grid", label: t("common.gridExport"), color: "var(--color-series-grid)" },
+  ];
 
   const enrichedRows = useMemo(
     () =>
@@ -283,7 +281,9 @@ function SurplusChart({ rows, onProsumerClick }) {
         </div>
         {averages && (
           <span className="kpi-chart-summary-pill">
-            Avg. P2P exchange: <strong>{averages.p2p.toFixed(1)}%</strong> ({averages.grid.toFixed(1)}% grid export)
+            {t("results.charts.avgP2p")}{" "}
+            <strong>{formatPercent(averages.p2p, i18n.language)}</strong> (
+            {formatPercent(averages.grid, i18n.language)} {t("results.charts.gridExportLower")})
           </span>
         )}
       </div>
@@ -339,7 +339,7 @@ function SurplusChart({ rows, onProsumerClick }) {
                     <div
                       className="kpi-coverage-track"
                       role="img"
-                      aria-label={`${prosumer}: P2P exchange ${surplus.p2p.toFixed(1)}%, Grid export ${surplus.grid.toFixed(1)}%`}
+                      aria-label={`${prosumer}: ${SURPLUS_SEGMENTS[0].label} ${formatPercent(surplus.p2p, i18n.language)}, ${SURPLUS_SEGMENTS[1].label} ${formatPercent(surplus.grid, i18n.language)}`}
                     >
                       {SURPLUS_SEGMENTS.map((segment) => (
                         <span
@@ -357,20 +357,20 @@ function SurplusChart({ rows, onProsumerClick }) {
                       <div className="kpi-coverage-tooltip" role="tooltip">
                         <div className="kpi-coverage-tooltip-title">
                           <strong>{prosumer}</strong>
-                          <span>{surplus.p2p.toFixed(1)}% P2P</span>
+                          <span>{formatPercent(surplus.p2p, i18n.language)} P2P</span>
                         </div>
                         {SURPLUS_SEGMENTS.map((segment) => (
                           <div className="kpi-coverage-tooltip-row" key={segment.key}>
                             <i style={{ backgroundColor: segment.color }} />
                             <span>{segment.label}</span>
-                            <b>{surplus[segment.key].toFixed(1)}%</b>
+                            <b>{formatPercent(surplus[segment.key], i18n.language)}</b>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
                 ) : (
-                  <span className="kpi-chart-no-data">No data</span>
+                  <span className="kpi-chart-no-data">{t("common.noData")}</span>
                 )}
               </div>
             );
@@ -382,7 +382,9 @@ function SurplusChart({ rows, onProsumerClick }) {
 }
 
 function DivergingChart({ rows, column, period, color, onProsumerClick }) {
-  const unit = getKpiUnit(column.key);
+  const { t, i18n } = useTranslation();
+  const unit = getKpiUnit(column.key, t);
+  const decimals = getKpiDecimals(column.key);
 
   const items = useMemo(
     () =>
@@ -417,19 +419,19 @@ function DivergingChart({ rows, column, period, color, onProsumerClick }) {
         <div className="kpi-chart-legend">
           <span>
             <i className="kpi-chart-color is-negative" />
-            Negative (−)
+            {t("results.charts.negative")}
           </span>
           <span>
             <i className="kpi-chart-color" style={{ backgroundColor: color }} />
-            Positive (+)
+            {t("results.charts.positive")}
           </span>
         </div>
         {meanValue !== null && (
           <span className="kpi-chart-summary-pill">
-            Community avg:{" "}
+            {t("results.charts.communityAvg")}{" "}
             <strong>
               {meanValue > 0 ? "+" : ""}
-              {formatNumber(meanValue, 2)} {unit}
+              {formatNumber(meanValue, decimals, i18n.language)} {unit}
             </strong>
           </span>
         )}
@@ -438,7 +440,7 @@ function DivergingChart({ rows, column, period, color, onProsumerClick }) {
       <div
         className="kpi-diverging-chart"
         role="group"
-        aria-label={`${column.label} in ${unit} by prosumer`}
+        aria-label={`${column.label} (${unit})`}
       >
         <div className="kpi-chart-row kpi-diverging-axis-row" aria-hidden="true">
           <span />
@@ -453,7 +455,7 @@ function DivergingChart({ rows, column, period, color, onProsumerClick }) {
                   style={{ left: `${((tick + axisMax) / (axisMax * 2)) * 100}%` }}
                 >
                   {tick > 0 ? "+" : ""}
-                  {formatNumber(tick, 2)}
+                  {formatNumber(tick, 0, i18n.language)}
                 </span>
               ))}
             </div>
@@ -494,7 +496,9 @@ function DivergingChart({ rows, column, period, color, onProsumerClick }) {
                       }
                     />
                   </div>
-                  <span className="kpi-chart-value">{formatValue(raw, column.key, period)}</span>
+                  <span className="kpi-chart-value">
+                    {formatKpiValue(raw, column.key, period, i18n.language)}
+                  </span>
                 </div>
               </div>
             );
@@ -506,7 +510,9 @@ function DivergingChart({ rows, column, period, color, onProsumerClick }) {
 }
 
 function BarComparisonChart({ rows, column, period, color, isPercentage, onProsumerClick }) {
-  const unit = getKpiUnit(column.key);
+  const { t, i18n } = useTranslation();
+  const unit = getKpiUnit(column.key, t);
+  const decimals = getKpiDecimals(column.key);
 
   const items = useMemo(
     () =>
@@ -538,7 +544,11 @@ function BarComparisonChart({ rows, column, period, color, isPercentage, onProsu
         <div className="kpi-chart-legend-bar">
           <span className="kpi-chart-avg-legend">
             <i aria-hidden="true" />
-            Community avg: <strong>{formatNumber(meanValue, 2)} {unit}</strong>
+            {t("results.charts.communityAvg")}{" "}
+            <strong>
+              {formatNumber(meanValue, decimals, i18n.language)}
+              {isPercentage ? "%" : ` ${unit}`}
+            </strong>
           </span>
         </div>
       )}
@@ -554,7 +564,7 @@ function BarComparisonChart({ rows, column, period, color, isPercentage, onProsu
                   className={index === ticks.length - 1 ? "is-end" : ""}
                   style={{ left: `${(tick / axisMax) * 100}%` }}
                 >
-                  {formatNumber(tick, isPercentage ? 0 : 1)}
+                  {formatNumber(tick, 0, i18n.language)}
                   {isPercentage ? "%" : ""}
                 </span>
               ))}
@@ -597,7 +607,9 @@ function BarComparisonChart({ rows, column, period, color, isPercentage, onProsu
                       style={{ width: `${width}%`, backgroundColor: color }}
                     />
                   </div>
-                  <span className="kpi-chart-value">{formatValue(raw, column.key, period)}</span>
+                  <span className="kpi-chart-value">
+                    {formatKpiValue(raw, column.key, period, i18n.language)}
+                  </span>
                 </div>
               </div>
             );
@@ -618,7 +630,11 @@ export default function KpiChartExplorer({
   period,
   color,
 }) {
+  const { t } = useTranslation();
   if (!selectedKpis.length) return null;
+
+  const consumptionLabel = t("kpis.totalLoad.label");
+  const surplusLabel = t("kpis.energySurplus.label");
 
   const chartItems = [];
   let coverageAdded = false;
@@ -628,7 +644,7 @@ export default function KpiChartExplorer({
         chartItems.push({
           type: "coverage",
           key: "coverage",
-          label: "Electricity consumption",
+          label: consumptionLabel,
           toggleKey: COVERAGE_KEYS[0],
         });
         coverageAdded = true;
@@ -639,7 +655,7 @@ export default function KpiChartExplorer({
       chartItems.push({
         type: "surplus",
         key: SURPLUS_KEY,
-        label: "Surplus distribution",
+        label: surplusLabel,
         toggleKey: SURPLUS_KEY,
       });
       return;
@@ -659,17 +675,17 @@ export default function KpiChartExplorer({
   if (!chartItems.length) return null;
 
   return (
-    <section className="kpi-chart-explorer" aria-label="KPI comparison charts">
+    <section className="kpi-chart-explorer" aria-label={t("results.charts.visualComparison")}>
       <div className="kpi-chart-explorer-header">
         <div className="kpi-chart-explorer-pills">
-          <span className="kpi-chart-explorer-title">Visual comparison</span>
+          <span className="kpi-chart-explorer-title">{t("results.charts.visualComparison")}</span>
           {chartItems.map((item) => (
             <button
               key={item.key}
               type="button"
               className="kpi-chart-chip"
               onClick={() => onKpiToggle(item.toggleKey)}
-              title={`Hide ${item.label} chart`}
+              title={`${t("results.charts.closeChart")} · ${item.label}`}
             >
               <i style={{ backgroundColor: color }} aria-hidden="true" />
               <span>{item.label}</span>
@@ -684,7 +700,7 @@ export default function KpiChartExplorer({
             className="kpi-chart-clear-all"
             onClick={onClearAll}
           >
-            Clear all charts
+            {t("results.charts.clearAll")}
           </button>
         )}
       </div>
@@ -694,8 +710,8 @@ export default function KpiChartExplorer({
           <section className="kpi-indicator-chart kpi-coverage-chart" key="coverage">
             <div className="kpi-indicator-chart-heading">
               <div className="kpi-indicator-chart-title-wrap">
-                <strong>Electricity consumption</strong>
-                <span>Demand coverage share across prosumers</span>
+                <strong>{consumptionLabel}</strong>
+                <span>{t("results.charts.demandCoverageSubtitle")}</span>
               </div>
 
               <div className="kpi-indicator-chart-controls">
@@ -703,8 +719,8 @@ export default function KpiChartExplorer({
                   type="button"
                   className="kpi-chart-close-btn"
                   onClick={() => onKpiToggle(COVERAGE_KEYS[0])}
-                  aria-label="Remove Electricity consumption chart"
-                  title="Close chart"
+                  aria-label={`${t("results.charts.closeChart")} · ${consumptionLabel}`}
+                  title={t("results.charts.closeChart")}
                 >
                   ×
                 </button>
@@ -717,8 +733,8 @@ export default function KpiChartExplorer({
           <section className="kpi-indicator-chart kpi-coverage-chart" key="surplus">
             <div className="kpi-indicator-chart-heading">
               <div className="kpi-indicator-chart-title-wrap">
-                <strong>Surplus distribution</strong>
-                <span>Excess generated electricity share across prosumers</span>
+                <strong>{surplusLabel}</strong>
+                <span>{t("results.charts.surplusSubtitle")}</span>
               </div>
 
               <div className="kpi-indicator-chart-controls">
@@ -726,8 +742,8 @@ export default function KpiChartExplorer({
                   type="button"
                   className="kpi-chart-close-btn"
                   onClick={() => onKpiToggle(SURPLUS_KEY)}
-                  aria-label="Remove Surplus distribution chart"
-                  title="Close chart"
+                  aria-label={`${t("results.charts.closeChart")} · ${surplusLabel}`}
+                  title={t("results.charts.closeChart")}
                 >
                   ×
                 </button>
@@ -748,8 +764,8 @@ export default function KpiChartExplorer({
                   type="button"
                   className="kpi-chart-close-btn"
                   onClick={() => onKpiToggle(item.key)}
-                  aria-label={`Remove ${item.column.label}`}
-                  title="Close chart"
+                  aria-label={`${t("results.charts.closeChart")} · ${item.column.label}`}
+                  title={t("results.charts.closeChart")}
                 >
                   ×
                 </button>

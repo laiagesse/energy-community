@@ -6,152 +6,210 @@ export const defaultSelectedIndicators = [
   "gridDependency",
   "totalSaved",
   "avoidedEmissions",
-  "fairness"
+  "fairness",
 ];
 
 export const communityKpiSections = [
   {
     id: "economic",
     title: "Economics",
-    color: "#b89b62",
+    titleKey: "sections.economics.title",
+    color: "#d99b00",
     indicators: [
       {
         id: "totalFinalBill",
-        label: "Community final electricity bill (€)",
+        label: "Final electricity bill",
+        labelKey: "kpis.totalFinalBill.label",
+        infoKey: "kpis.totalFinalBill.info",
+        unit: "€",
         direction: "lower",
-        format: "currency"
+        format: "currency",
       },
       {
         id: "totalSaved",
-        label: "Total saved (€)",
+        label: "Total saved",
+        labelKey: "kpis.totalSaved.label",
+        infoKey: "kpis.totalSaved.info",
+        unit: "€",
         direction: "higher",
-        format: "currency"
+        format: "currency",
       },
       {
         id: "baselinePovertyHelp",
-        label: "Baseline poverty help (avg. households)",
+        label: "Average households equivalent",
+        labelKey: "kpis.baselinePovertyHelp.label",
+        infoKey: "kpis.baselinePovertyHelp.info",
+        unit: "households",
         direction: "higher",
-        format: "households"
+        format: "households",
       },
       {
         id: "totalInvested",
-        label: "Total invested (€)",
+        label: "Total invested",
+        labelKey: "kpis.totalInvested.label",
+        infoKey: "kpis.totalInvested.info",
+        unit: "€",
         direction: "none",
-        format: "currency"
+        format: "currency",
       },
       {
         id: "profit",
-        label: "Community profit (%)",
+        label: "Investment profit",
+        labelKey: "kpis.profit.label",
+        infoKey: "kpis.profit.info",
+        unit: "%",
         direction: "higher",
-        format: "percentage"
+        format: "percentage",
       },
       {
         id: "payback",
-        label: "Community payback time (years)",
+        label: "Payback time",
+        labelKey: "kpis.payback.label",
+        infoKey: "kpis.payback.info",
+        unit: "years",
         direction: "lower",
         format: "years",
-        monthsWhenSubAnnual: true
-      }
-    ]
+        monthsWhenSubAnnual: true,
+      },
+    ],
   },
   {
     id: "energy",
     title: "Energy",
-    color: "#3e7b48",
+    titleKey: "sections.energy.title",
+    color: "#2264ad",
     indicators: [
       {
         id: "totalLoad",
-        label: "Community electricity consumption (kWh)",
+        label: "Total electricity consumption",
+        labelKey: "kpis.totalLoad.label",
+        infoKey: "kpis.totalLoad.info",
+        unit: "kWh",
         direction: "none",
-        format: "energy"
+        format: "energy",
       },
       {
         id: "selfSufficiency",
-        label: "Self-sufficiency (%)",
+        label: "Self-sufficiency",
+        labelKey: "kpis.selfSufficiency.label",
+        infoKey: "kpis.selfSufficiency.info",
+        unit: "%",
         direction: "higher",
-        format: "percentage"
+        format: "percentage",
       },
       {
         id: "gridDependency",
-        label: "Grid dependency (%)",
+        label: "Grid dependency",
+        labelKey: "kpis.gridDependency.label",
+        infoKey: "kpis.gridDependency.info",
+        unit: "%",
         direction: "lower",
-        format: "percentage"
+        format: "percentage",
       },
       {
         id: "p2pCoverage",
-        label: "P2P consumption coverage (%)",
+        label: "P2P consumption coverage",
+        labelKey: "kpis.p2pCoverage.label",
+        infoKey: "kpis.p2pCoverage.info",
+        unit: "%",
         direction: "higher",
         format: "percentage",
-        getValue: kpis => {
+        getValue: (kpis) => {
           const selfSufficiency = kpis.selfSufficiency?.value;
           const gridDependency = kpis.gridDependency?.value;
           if (selfSufficiency == null || gridDependency == null) return null;
           return Math.max(0, 1 - selfSufficiency - gridDependency);
-        }
+        },
       },
       {
         id: "selfConsumption",
-        label: "Direct self-consumption (%)",
+        label: "Direct self-consumption",
+        labelKey: "kpis.selfConsumption.label",
+        infoKey: "kpis.selfConsumption.info",
+        unit: "%",
         direction: "higher",
-        format: "percentage"
+        format: "percentage",
       },
       {
         id: "energySurplus",
-        label: "Total energy surplus (kWh)",
+        label: "Total electricity surplus",
+        labelKey: "kpis.energySurplus.label",
+        infoKey: "kpis.energySurplus.info",
+        unit: "kWh",
         direction: "none",
-        format: "energy"
+        format: "energy",
       },
       {
         id: "p2pSurplus",
-        label: "P2P surplus exchange (%)",
+        label: "P2P surplus share",
+        labelKey: "kpis.p2pSurplus.label",
+        infoKey: "kpis.p2pSurplus.info",
+        unit: "%",
         direction: "higher",
-        format: "percentage"
-      }
-    ]
+        format: "percentage",
+      },
+    ],
   },
   {
     id: "social",
     title: "Social",
-    color: "#8a7799",
+    titleKey: "sections.social.title",
+    color: "#8f2436",
     indicators: [
       {
         id: "fairness",
         label: "Fairness index",
+        labelKey: "kpis.fairness.label",
+        infoKey: "kpis.fairness.info",
+        unit: "",
         direction: "closestOne",
-        format: "index"
+        format: "index",
       },
       {
         id: "selfSufficiencyGap",
-        label: "Self-sufficiency gap (pp)",
+        label: "Self-sufficiency gap",
+        labelKey: "kpis.selfSufficiencyGap.label",
+        infoKey: "kpis.selfSufficiencyGap.info",
+        unit: "pp",
         direction: "lower",
-        format: "pp"
-      }
-    ]
+        format: "pp",
+      },
+    ],
   },
   {
     id: "environmental",
     title: "Environmental",
-    color: "#3d5e80",
+    titleKey: "sections.environmental.title",
+    color: "#267a47",
     indicators: [
       {
         id: "avoidedEmissions",
-        label: "Avoided emissions (kg CO₂ eq)",
+        label: "Avoided emissions",
+        labelKey: "kpis.avoidedEmissions.label",
+        infoKey: "kpis.avoidedEmissions.info",
+        unit: "kg",
         direction: "higher",
-        format: "emissions"
+        format: "emissions",
       },
       {
         id: "environmentalImpact",
-        label: "Environmental impact vs. grid (%)",
+        label: "Environmental impact vs. grid",
+        labelKey: "kpis.environmentalImpact.label",
+        infoKey: "kpis.environmentalImpact.info",
+        unit: "%",
         direction: "lower",
-        format: "percentage"
+        format: "percentage",
       },
       {
         id: "carbonPaybackTime",
-        label: "Carbon payback time (years)",
+        label: "Carbon payback time",
+        labelKey: "kpis.carbonPaybackTime.label",
+        infoKey: "kpis.carbonPaybackTime.info",
+        unit: "years",
         direction: "lower",
         format: "years",
-        alwaysInMonths: true
-      }
-    ]
-  }
+        alwaysInMonths: true,
+      },
+    ],
+  },
 ];

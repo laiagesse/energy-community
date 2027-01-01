@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -16,11 +17,13 @@ import CustomDropdown, {
   formatPeriodLabel,
   formatRuleLabel,
 } from "../components/CustomDropdown";
+import KpiTooltip from "../components/KpiTooltip";
 import { api } from "../api/api";
 import {
   communityKpiSections,
   defaultSelectedIndicators,
 } from "../data/communityKpiConfig";
+import { formatByFormat } from "../utils/formatKpi";
 
 const SECTION_COLORS = {
   energy: "var(--color-energy)",
@@ -98,85 +101,11 @@ function normalizeExperiments(rawRules = []) {
   return rawRules
     .map((item, index) => ({
       ...item,
-      displayLabel: formatRuleLabel(item),
       isCommunity: hasExplicitBaseline
         ? Boolean(item?.is_baseline ?? item?.isBaseline)
         : index === 0,
     }))
     .sort((a, b) => Number(b.isCommunity) - Number(a.isCommunity));
-}
-
-function formatKpiValue(value, format) {
-  if (value === null || value === undefined || value === "") {
-    return "No data";
-  }
-
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "No data";
-
-  switch (format) {
-    case "percentage":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number * 100)}%`;
-
-    case "pp":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number * 100)} pp`;
-
-    case "currency":
-      return new Intl.NumberFormat("en-GB", {
-        style: "currency",
-        currency: "EUR",
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(number);
-
-    case "energy":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} kWh`;
-
-    case "emissions":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} kg CO₂ eq`;
-
-    case "years":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} years`;
-
-    case "months":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} months`;
-
-    case "households":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} households`;
-
-    case "index":
-      return new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 3,
-        maximumFractionDigits: 3,
-      }).format(number);
-
-    default:
-      return new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 3,
-      }).format(number);
-  }
 }
 
 function getIndicatorValue(indicator, kpiData, periodId) {
@@ -198,13 +127,8 @@ function getIndicatorValue(indicator, kpiData, periodId) {
   const number = Number(raw);
   if (!Number.isFinite(number)) return null;
 
-  if (indicator.alwaysInMonths) {
-    return number / 12;
-  }
-
-  if (indicator.monthsWhenSubAnnual && periodId.toLowerCase() !== "annual") {
-    return number / 12;
-  }
+  if (indicator.alwaysInMonths) return number / 12;
+  if (indicator.monthsWhenSubAnnual && periodId.toLowerCase() !== "annual") return number / 12;
 
   return number;
 }
@@ -225,17 +149,14 @@ function getBestSlotIndices(indicator, slots, kpiCache, periodId) {
     .filter(Boolean);
 
   if (values.length < 2) return bestSet;
-
-  const allEqual = values.every((item) => item.value === values[0].value);
-  if (allEqual) return bestSet;
+  if (values.every((item) => item.value === values[0].value)) return bestSet;
 
   let bestScore = Infinity;
   const scored = values.map((item) => {
     let score = 0;
     if (indicator.direction === "higher") score = -item.value;
     else if (indicator.direction === "lower") score = item.value;
-    else if (indicator.direction === "closestOne")
-      score = Math.abs(item.value - 1);
+    else if (indicator.direction === "closestOne") score = Math.abs(item.value - 1);
     if (score < bestScore) bestScore = score;
     return { ...item, score };
   });
@@ -250,6 +171,8 @@ function getBestSlotIndices(indicator, slots, kpiCache, periodId) {
 }
 
 export default function CompareSimulationsPage() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [simulations, setSimulations] = useState([]);
@@ -275,23 +198,20 @@ export default function CompareSimulationsPage() {
       sectionsWithColors.flatMap((section) =>
         section.indicators.map((indicator) => ({
           ...indicator,
-          category: section.title,
+          category: t(section.titleKey),
           sectionId: section.id,
           color: section.resolvedColor,
         }))
       ),
-    [sectionsWithColors]
+    [sectionsWithColors, t]
   );
 
   const [selected, setSelected] = useState(defaultSelectedIndicators);
   const [applied, setApplied] = useState(defaultSelectedIndicators);
   const [catalogOpen, setCatalogOpen] = useState(false);
 
-  const selectedRows = allIndicators.filter((indicator) =>
-    applied.includes(indicator.id)
-  );
+  const selectedRows = allIndicators.filter((indicator) => applied.includes(indicator.id));
 
-  // 1. Load all available simulations and initialize comparison slots from URL
   useEffect(() => {
     let active = true;
 
@@ -304,7 +224,7 @@ export default function CompareSimulationsPage() {
           ? data
           : Array.isArray(data?.items)
             ? data.items
-            : (data?.simulations ?? []);
+            : data?.simulations ?? [];
 
         const list = entries.map(normalizeSimulation).filter((s) => s.id);
         setSimulations(list);
@@ -331,7 +251,7 @@ export default function CompareSimulationsPage() {
         );
       } catch (err) {
         if (active) {
-          setError(err.message || "Could not load simulations.");
+          setError(err.message || "results.errors.loadSimulations");
         }
       } finally {
         if (active) setLoading(false);
@@ -344,17 +264,13 @@ export default function CompareSimulationsPage() {
     };
   }, []);
 
-  // Keep URL query param in sync when slots change
   useEffect(() => {
     if (!slots.length) return;
     const ids = slots.map((s) => s.simulationId).filter(Boolean);
     setSearchParams({ simulations: ids.join(",") }, { replace: true });
   }, [slots, setSearchParams]);
 
-  // 2. Load experiments for every simulation present in slots
-  const activeSimIdsKey = [
-    ...new Set(slots.map((s) => s.simulationId).filter(Boolean)),
-  ].join("|");
+  const activeSimIdsKey = [...new Set(slots.map((s) => s.simulationId).filter(Boolean))].join("|");
 
   useEffect(() => {
     const simIds = activeSimIdsKey ? activeSimIdsKey.split("|") : [];
@@ -385,7 +301,6 @@ export default function CompareSimulationsPage() {
     };
   }, [activeSimIdsKey, experimentsBySim]);
 
-  // Assign an unused default experimentId once experiments are loaded
   useEffect(() => {
     setSlots((current) => {
       let changed = false;
@@ -393,8 +308,7 @@ export default function CompareSimulationsPage() {
         const exps = experimentsBySim[slot.simulationId];
         if (!exps?.length) return slot;
 
-        const isValid = exps.some((e) => e.id === slot.experimentId);
-        if (isValid) return slot;
+        if (exps.some((e) => e.id === slot.experimentId)) return slot;
 
         const unusedExp =
           exps.find(
@@ -415,7 +329,6 @@ export default function CompareSimulationsPage() {
     });
   }, [experimentsBySim]);
 
-  // 3. Load community KPIs for every (simulationId, experimentId) pair
   const activePairsKey = [
     ...new Set(
       slots
@@ -441,10 +354,7 @@ export default function CompareSimulationsPage() {
     Promise.all(
       missingPairs.map(async (pair) => {
         try {
-          const data = await api.getCommunityKpis(
-            pair.simulationId,
-            pair.experimentId
-          );
+          const data = await api.getCommunityKpis(pair.simulationId, pair.experimentId);
           return [pair.key, data];
         } catch {
           return [pair.key, null];
@@ -484,18 +394,15 @@ export default function CompareSimulationsPage() {
     () =>
       availablePeriods.map((item) => ({
         id: item.id,
-        label: formatPeriodLabel(item),
+        label: formatPeriodLabel(item, t),
       })),
-    [availablePeriods]
+    [availablePeriods, t]
   );
 
   useEffect(() => {
     if (!availablePeriods.length) return;
     if (!availablePeriods.some((p) => p.id === period)) {
-      setPeriod(
-        availablePeriods.find((p) => p.id === "annual")?.id ??
-          availablePeriods[0].id
-      );
+      setPeriod(availablePeriods.find((p) => p.id === "annual")?.id ?? availablePeriods[0].id);
     }
   }, [availablePeriods, period]);
 
@@ -504,17 +411,13 @@ export default function CompareSimulationsPage() {
     const allSelected = ids.every((id) => selected.includes(id));
 
     setSelected((current) =>
-      allSelected
-        ? current.filter((id) => !ids.includes(id))
-        : [...new Set([...current, ...ids])]
+      allSelected ? current.filter((id) => !ids.includes(id)) : [...new Set([...current, ...ids])]
     );
   };
 
   const toggleIndicator = (id) => {
     setSelected((current) =>
-      current.includes(id)
-        ? current.filter((item) => item !== id)
-        : [...current, id]
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
     );
   };
 
@@ -528,18 +431,12 @@ export default function CompareSimulationsPage() {
 
   const changeSimulation = (slotId, nextSimId) => {
     const exps = experimentsBySim[nextSimId] ?? [];
-    const unusedExp =
-      exps.find((e) => !isCombinationTaken(nextSimId, e.id, slotId)) ??
-      exps[0];
+    const unusedExp = exps.find((e) => !isCombinationTaken(nextSimId, e.id, slotId)) ?? exps[0];
 
     setSlots((current) =>
       current.map((slot) =>
         slot.slotId === slotId
-          ? {
-              ...slot,
-              simulationId: nextSimId,
-              experimentId: unusedExp?.id ?? "",
-            }
+          ? { ...slot, simulationId: nextSimId, experimentId: unusedExp?.id ?? "" }
           : slot
       )
     );
@@ -547,9 +444,7 @@ export default function CompareSimulationsPage() {
 
   const changeExperiment = (slotId, nextExpId) => {
     setSlots((current) =>
-      current.map((slot) =>
-        slot.slotId === slotId ? { ...slot, experimentId: nextExpId } : slot
-      )
+      current.map((slot) => (slot.slotId === slotId ? { ...slot, experimentId: nextExpId } : slot))
     );
   };
 
@@ -561,10 +456,7 @@ export default function CompareSimulationsPage() {
   };
 
   const findNextAvailableSlot = () => {
-    // 1. Prefer a simulation not yet used in any slot
-    const unusedSim = simulations.find(
-      (sim) => !slots.some((slot) => slot.simulationId === sim.id)
-    );
+    const unusedSim = simulations.find((sim) => !slots.some((slot) => slot.simulationId === sim.id));
     if (unusedSim) {
       return {
         simulationId: unusedSim.id,
@@ -572,7 +464,6 @@ export default function CompareSimulationsPage() {
       };
     }
 
-    // 2. Otherwise pick an unused (simulation, experiment) combination
     for (const sim of simulations) {
       const exps = experimentsBySim[sim.id] ?? [];
       for (const exp of exps) {
@@ -607,48 +498,45 @@ export default function CompareSimulationsPage() {
     ]);
   };
 
-  const getSimName = (simId) =>
-    simulations.find((s) => s.id === simId)?.name || simId;
+  const getSimName = (simId) => simulations.find((s) => s.id === simId)?.name || simId;
 
   const getSlotRuleSubtitle = (slot) => {
     const exps = experimentsBySim[slot.simulationId] ?? [];
     const exp = exps.find((item) => item.id === slot.experimentId);
-    return exp?.displayLabel || "";
+    return exp ? formatRuleLabel(exp, t) : "";
   };
+
+  const renderedError = error ? (error.startsWith("results.") ? t(error) : error) : "";
 
   return (
     <main className="page-width results-page compare-page">
       <div className="results-header-top">
         <Link className="results-back-link" to="/results">
           <ArrowLeft size={14} aria-hidden="true" />
-          <span>All simulations</span>
+          <span>{t("common.allSimulations")}</span>
         </Link>
 
-        <button
-          type="button"
-          className="download-button"
-          onClick={() => window.print()}
-        >
+        <button type="button" className="download-button" onClick={() => window.print()}>
           <Download size={14} aria-hidden="true" />
-          <span>Download</span>
+          <span>{t("common.download")}</span>
         </button>
       </div>
 
       <header className="results-heading">
         <div className="results-title-block">
-          <span className="eyebrow">Results · Cross-simulation comparison</span>
-          <h1>Compare simulations</h1>
+          <span className="eyebrow">{t("results.compareSimulations.eyebrow")}</span>
+          <h1>{t("results.compareSimulations.title")}</h1>
         </div>
 
         {periodOptions.length > 0 && (
           <div className="results-selectors">
             <CustomDropdown
               id="compare-simulations-period-select"
-              label="Period"
+              label={t("common.period")}
               options={periodOptions}
               value={period}
               onChange={setPeriod}
-              placeholder="Select period"
+              placeholder={t("common.select")}
             />
           </div>
         )}
@@ -657,65 +545,45 @@ export default function CompareSimulationsPage() {
       {loading && (
         <div className="results-status" role="status">
           <span className="results-status-spinner" aria-hidden="true" />
-          <span>Loading simulations...</span>
+          <span>{t("results.loading.simulations")}</span>
         </div>
       )}
 
-      {error && (
+      {renderedError && (
         <p className="results-error" role="alert">
-          {error}
+          {renderedError}
         </p>
       )}
 
-      {!loading && !error && (
+      {!loading && !renderedError && (
         <>
-          {/* SIMULATIONS TO COMPARE */}
           <section className="compare-section scenario-section">
             <div className="result-section-heading">
-              <span
-                className="section-marker"
-                style={{ "--marker-color": "var(--color-primary)" }}
-                aria-hidden="true"
-              />
               <div>
-                <h2>Simulations to compare</h2>
-                <p>
-                  Choose a simulation and energy sharing rule for each slot to
-                  compare them side by side.
-                </p>
+                <h2>{t("results.compareSimulations.sectionTitle")}</h2>
+                <p>{t("results.compareSimulations.sectionDesc")}</p>
               </div>
             </div>
 
             <div className="scenario-grid">
               {slots.map((slot) => {
-                const simExperiments =
-                  experimentsBySim[slot.simulationId] ?? [];
+                const simExperiments = experimentsBySim[slot.simulationId] ?? [];
 
                 const simulationOptions = simulations.map((sim) => {
                   const exps = experimentsBySim[sim.id];
                   const allTaken =
                     Array.isArray(exps) &&
                     exps.length > 0 &&
-                    exps.every((e) =>
-                      isCombinationTaken(sim.id, e.id, slot.slotId)
-                    );
+                    exps.every((e) => isCombinationTaken(sim.id, e.id, slot.slotId));
 
-                  return {
-                    id: sim.id,
-                    label: sim.name,
-                    disabled: allTaken,
-                  };
+                  return { id: sim.id, label: sim.name, disabled: allTaken };
                 });
 
                 const ruleOptions = simExperiments.map((exp) => ({
                   id: exp.id,
-                  label: exp.displayLabel,
+                  label: formatRuleLabel(exp, t),
                   isCommunity: exp.isCommunity,
-                  disabled: isCombinationTaken(
-                    slot.simulationId,
-                    exp.id,
-                    slot.slotId
-                  ),
+                  disabled: isCombinationTaken(slot.simulationId, exp.id, slot.slotId),
                 }));
 
                 const simTitle = getSimName(slot.simulationId);
@@ -733,19 +601,17 @@ export default function CompareSimulationsPage() {
                       <div className="scenario-card-actions">
                         <Link
                           className="scenario-open-link"
-                          to={`/results/community?simulation=${encodeURIComponent(
-                            slot.simulationId
-                          )}`}
-                          title={`Open full results for ${simTitle}`}
+                          to={`/results/community?simulation=${encodeURIComponent(slot.simulationId)}`}
+                          title={t("results.compareSimulations.openFull", { name: simTitle })}
                         >
-                          <span>Open</span>
+                          <span>{t("common.open")}</span>
                           <ArrowUpRight size={13} aria-hidden="true" />
                         </Link>
 
                         <button
                           type="button"
                           className="icon-button"
-                          aria-label={`Remove ${simTitle}`}
+                          aria-label={t("results.compare.removeScenario", { name: simTitle })}
                           disabled={slots.length <= 2}
                           onClick={() => removeSlot(slot.slotId)}
                         >
@@ -757,29 +623,25 @@ export default function CompareSimulationsPage() {
                     <div className="scenario-card-fields">
                       <CustomDropdown
                         id={`${slot.slotId}-sim`}
-                        label="Simulation"
+                        label={t("nav.simulation")}
                         labelPosition="outside"
                         options={simulationOptions}
                         value={slot.simulationId}
-                        onChange={(value) =>
-                          changeSimulation(slot.slotId, value)
-                        }
+                        onChange={(value) => changeSimulation(slot.slotId, value)}
                         disabled={!simulations.length}
-                        placeholder="Select simulation"
+                        placeholder={t("common.select")}
                         fullWidth
                       />
 
                       <CustomDropdown
                         id={`${slot.slotId}-exp`}
-                        label="Energy sharing rule"
+                        label={t("common.sharingRule")}
                         labelPosition="outside"
                         options={ruleOptions}
                         value={slot.experimentId}
-                        onChange={(value) =>
-                          changeExperiment(slot.slotId, value)
-                        }
+                        onChange={(value) => changeExperiment(slot.slotId, value)}
                         disabled={ruleOptions.length === 0}
-                        placeholder="Select rule"
+                        placeholder={t("common.select")}
                         fullWidth
                       />
                     </div>
@@ -795,30 +657,19 @@ export default function CompareSimulationsPage() {
               disabled={!nextAvailableSlot}
             >
               <Plus size={15} aria-hidden="true" />
-              <span>Add simulation</span>
+              <span>{t("results.compareSimulations.addSimulation")}</span>
             </button>
           </section>
 
-          {/* CUSTOMIZE INDICATORS */}
           <section className="compare-section indicator-section">
             <div className="result-section-heading">
-              <span
-                className="section-marker"
-                style={{ "--marker-color": "var(--color-primary)" }}
-                aria-hidden="true"
-              />
               <div>
-                <h2>Customize indicators</h2>
-                <p>
-                  Expand the catalogue to select entire dimensions or individual
-                  indicators.
-                </p>
+                <h2>{t("results.compare.customizeTitle")}</h2>
+                <p>{t("results.compare.customizeDesc")}</p>
               </div>
             </div>
 
-            <div
-              className={`indicator-catalog${catalogOpen ? " is-open" : " is-collapsed"}`}
-            >
+            <div className={`indicator-catalog${catalogOpen ? " is-open" : " is-collapsed"}`}>
               <button
                 type="button"
                 className="catalog-heading"
@@ -827,46 +678,37 @@ export default function CompareSimulationsPage() {
               >
                 <span className="catalog-heading-title">
                   <ListFilter size={15} aria-hidden="true" />
-                  <strong>Full indicator catalogue</strong>
+                  <strong>{t("results.compare.catalogTitle")}</strong>
                   <span className="catalog-count">
-                    {selected.length} / {allIndicators.length} selected
+                    {t("common.selectedCount", {
+                      count: selected.length,
+                      total: allIndicators.length,
+                    })}
                   </span>
                 </span>
                 <span className="catalog-chevron" aria-hidden="true">
-                  {catalogOpen ? (
-                    <ChevronUp size={16} />
-                  ) : (
-                    <ChevronDown size={16} />
-                  )}
+                  {catalogOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </span>
               </button>
 
               {catalogOpen && (
                 <>
                   <div className="catalog-actions">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelected(allIndicators.map((item) => item.id))
-                      }
-                    >
-                      Select all
+                    <button type="button" onClick={() => setSelected(allIndicators.map((item) => item.id))}>
+                      {t("common.selectAll")}
                     </button>
-
                     <button type="button" onClick={() => setSelected([])}>
-                      Deselect all
+                      {t("common.deselectAll")}
                     </button>
                   </div>
 
                   <div className="indicator-groups">
                     {sectionsWithColors.map((section) => {
-                      const selectedInSection = section.indicators.filter(
-                        (indicator) => selected.includes(indicator.id)
+                      const selectedInSection = section.indicators.filter((indicator) =>
+                        selected.includes(indicator.id)
                       ).length;
-                      const allSelected =
-                        selectedInSection === section.indicators.length;
-                      const someSelected =
-                        selectedInSection > 0 && !allSelected;
+                      const allSelected = selectedInSection === section.indicators.length;
+                      const someSelected = selectedInSection > 0 && !allSelected;
 
                       return (
                         <section
@@ -883,11 +725,7 @@ export default function CompareSimulationsPage() {
                           >
                             <span
                               className={`section-check${
-                                allSelected
-                                  ? " is-checked"
-                                  : someSelected
-                                    ? " is-partial"
-                                    : ""
+                                allSelected ? " is-checked" : someSelected ? " is-partial" : ""
                               }`}
                               aria-hidden="true"
                             >
@@ -897,23 +735,20 @@ export default function CompareSimulationsPage() {
                                 <Minus size={11} strokeWidth={3} />
                               ) : null}
                             </span>
-                            <span>{section.title}</span>
+                            <span>{t(section.titleKey)}</span>
                             <span className="section-count">
                               {selectedInSection}/{section.indicators.length}
                             </span>
                           </button>
 
                           {section.indicators.map((indicator) => (
-                            <label
-                              className="indicator-option"
-                              key={indicator.id}
-                            >
+                            <label className="indicator-option" key={indicator.id}>
                               <input
                                 type="checkbox"
                                 checked={selected.includes(indicator.id)}
                                 onChange={() => toggleIndicator(indicator.id)}
                               />
-                              <span>{indicator.label}</span>
+                              <span>{t(indicator.labelKey)}</span>
                             </label>
                           ))}
                         </section>
@@ -931,7 +766,7 @@ export default function CompareSimulationsPage() {
                       }}
                     >
                       <Check size={14} aria-hidden="true" />
-                      <span>Apply filters</span>
+                      <span>{t("common.applyFilters")}</span>
                     </button>
                   </div>
                 </>
@@ -939,27 +774,18 @@ export default function CompareSimulationsPage() {
             </div>
           </section>
 
-          {/* COMPARISON RESULTS TABLE */}
           <section className="compare-section comparison-results">
             <div className="comparison-title-row">
               <div className="result-section-heading">
-                <span
-                  className="section-marker"
-                  style={{ "--marker-color": "var(--color-primary)" }}
-                  aria-hidden="true"
-                />
                 <div>
-                  <h2>Indicator comparison</h2>
-                  <p>
-                    Best-performing simulation values are highlighted
-                    automatically for each indicator.
-                  </p>
+                  <h2>{t("results.compare.comparisonTitle")}</h2>
+                  <p>{t("results.compareSimulations.comparisonDesc")}</p>
                 </div>
               </div>
 
               <span className="comparison-kpi-badge">
-                {selectedRows.length} KPIs
-                {loadingKpis ? " · Loading..." : ""}
+                {t("results.compare.kpisCount", { count: selectedRows.length })}
+                {loadingKpis ? ` · ${t("common.loading")}` : ""}
               </span>
             </div>
 
@@ -967,15 +793,12 @@ export default function CompareSimulationsPage() {
               <table className="comparison-table">
                 <thead>
                   <tr>
-                    <th className="indicator-column">Indicator</th>
+                    <th className="indicator-column">{t("results.compare.indicatorColumn")}</th>
 
                     {slots.map((slot) => (
                       <th key={slot.slotId}>
                         <span className="scenario-table-name">
-                          <i
-                            style={{ color: slot.color }}
-                            aria-hidden="true"
-                          >
+                          <i style={{ color: slot.color }} aria-hidden="true">
                             {slot.marker}
                           </i>
                           <span>{getSimName(slot.simulationId)}</span>
@@ -988,12 +811,9 @@ export default function CompareSimulationsPage() {
 
                 <tbody>
                   {selectedRows.map((indicator) => {
-                    const bestIndices = getBestSlotIndices(
-                      indicator,
-                      slots,
-                      kpiCache,
-                      period
-                    );
+                    const bestIndices = getBestSlotIndices(indicator, slots, kpiCache, period);
+                    const label = t(indicator.labelKey);
+                    const info = t(indicator.infoKey);
 
                     return (
                       <tr key={indicator.id}>
@@ -1002,38 +822,27 @@ export default function CompareSimulationsPage() {
                             className="indicator-label-block"
                             style={{ borderColor: indicator.color }}
                           >
-                            <strong>{indicator.label}</strong>
-
-                            <small>
-                              {indicator.direction === "higher"
-                                ? "↑ Higher is better"
-                                : indicator.direction === "lower"
-                                  ? "↓ Lower is better"
-                                  : indicator.direction === "closestOne"
-                                    ? "→ Closer to 1 is better"
-                                    : "Reference indicator"}
-                            </small>
+                            <div className="indicator-label-row">
+                              <KpiTooltip content={info}>
+                                <strong>{label}</strong>
+                              </KpiTooltip>
+                            </div>
+                            <small>{t(`kpiDirections.${indicator.direction || "none"}`)}</small>
                           </div>
                         </td>
 
                         {slots.map((slot, index) => {
                           const cacheKey = `${slot.simulationId}::${slot.experimentId}`;
-                          const value = getIndicatorValue(
-                            indicator,
-                            kpiCache[cacheKey],
-                            period
-                          );
+                          const value = getIndicatorValue(indicator, kpiCache[cacheKey], period);
 
                           return (
                             <td key={slot.slotId}>
                               <span
                                 className={
-                                  bestIndices.has(index) && value !== null
-                                    ? "best-value"
-                                    : ""
+                                  bestIndices.has(index) && value !== null ? "best-value" : ""
                                 }
                               >
-                                {formatKpiValue(value, indicator.format)}
+                                {formatByFormat(value, indicator.format, lang)}
                               </span>
                             </td>
                           );
@@ -1044,12 +853,8 @@ export default function CompareSimulationsPage() {
 
                   {!selectedRows.length && (
                     <tr>
-                      <td
-                        colSpan={slots.length + 1}
-                        className="empty-table"
-                      >
-                        Select indicators from the catalogue and apply the
-                        filters.
+                      <td colSpan={slots.length + 1} className="empty-table">
+                        {t("results.compare.emptyTable")}
                       </td>
                     </tr>
                   )}

@@ -1,23 +1,22 @@
-
 export const initialScenarios = [
   {
     id: "scenario-a",
-    label: "Experiment 1",
-    color: "#3e7b48",
-    marker: "●"
+    label: "Scenario 1",
+    color: "#2e7d4b",
+    marker: "●",
   },
   {
     id: "scenario-b",
-    label: "Experiment 2",
-    color: "#b89b62",
-    marker: "■"
+    label: "Scenario 2",
+    color: "#2264ad",
+    marker: "■",
   },
   {
     id: "scenario-c",
-    label: "Experiment 3",
-    color: "#8b744b",
-    marker: "◆"
-  }
+    label: "Scenario 3",
+    color: "#c78500",
+    marker: "◆",
+  },
 ];
 
 export const defaultSelectedIndicators = [
@@ -26,106 +25,106 @@ export const defaultSelectedIndicators = [
   "gridDependency",
   "totalSaved",
   "avoidedEmissions",
-  "fairness"
+  "fairness",
 ];
 
 export const dimensions = [
   {
     id: "economic",
-    label: "Economic",
-    color: "#b89b62",
+    label: "Economics",
+    color: "#d99b00",
     icon: "",
     indicators: [
       {
         id: "totalFinalBill",
-        label: "Community total final bill (€)",
+        label: "Final electricity bill",
         direction: "lower",
-        format: "currency"
+        format: "currency",
       },
       {
         id: "totalSaved",
-        label: "Community total saved (€)",
+        label: "Total saved",
         direction: "higher",
-        format: "currency"
+        format: "currency",
       },
       {
         id: "baselinePovertyHelp",
-        label: "Baseline poverty help",
-        direction: "none",
-        format: "number"
-      }
-    ]
+        label: "Average households equivalent",
+        direction: "higher",
+        format: "households",
+      },
+    ],
   },
   {
     id: "energy",
     label: "Energy",
-    color: "#3e7b48",
+    color: "#2264ad",
     icon: "",
     indicators: [
       {
         id: "selfSufficiency",
-        label: "Community energy self-sufficiency (%)",
+        label: "Self-sufficiency",
         direction: "higher",
-        format: "percentage"
+        format: "percentage",
       },
       {
         id: "selfConsumption",
-        label: "Community self-consumption (%)",
+        label: "Direct self-consumption",
         direction: "higher",
-        format: "percentage"
+        format: "percentage",
       },
       {
         id: "gridDependency",
-        label: "Community grid dependency (%)",
+        label: "Grid dependency",
         direction: "lower",
-        format: "percentage"
+        format: "percentage",
       },
       {
         id: "selfSufficiencyGap",
-        label: "Self-sufficiency gap between prosumers",
+        label: "Self-sufficiency gap",
         direction: "lower",
-        format: "percentage"
-      }
-    ]
+        format: "pp",
+      },
+    ],
   },
   {
     id: "environmental",
     label: "Environmental",
-    color: "#3d5e80",
+    color: "#267a47",
     icon: "",
     indicators: [
       {
         id: "avoidedEmissions",
-        label: "Annual avoided emissions (kg CO₂ eq)",
+        label: "Avoided emissions",
         direction: "higher",
-        format: "emissions"
+        format: "emissions",
       },
       {
         id: "environmentalImpact",
-        label: "Environmental impact (%)",
-        direction: "none",
-        format: "percentage"
+        label: "Environmental impact vs. grid",
+        direction: "lower",
+        format: "percentage",
       },
       {
         id: "carbonPaybackTime",
-        label: "Carbon payback time (years)",
+        label: "Carbon payback time",
         direction: "lower",
-        format: "years"
-      }
-    ]
+        format: "years",
+      },
+    ],
   },
   {
     id: "social",
     label: "Social",
-    color: "#8a7799",
+    color: "#8f2436",
     icon: "",
     indicators: [
       {
         id: "fairness",
         label: "Fairness index",
         direction: "closestOne",
-        format: "index"
-      }
-    ]
-  }
+        format: "index",
+      },
+    ],
+  },
 ];

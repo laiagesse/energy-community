@@ -1,46 +1,16 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Lock } from "lucide-react";
 import { useWizard } from "../context/WizardContext";
 import { SectionCard, DataFooter, DataHeader } from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
 
-const MONTHS = [
-  { id: "january", label: "January" },
-  { id: "february", label: "February" },
-  { id: "march", label: "March" },
-  { id: "april", label: "April" },
-  { id: "may", label: "May" },
-  { id: "june", label: "June" },
-  { id: "july", label: "July" },
-  { id: "august", label: "August" },
-  { id: "september", label: "September" },
-  { id: "october", label: "October" },
-  { id: "november", label: "November" },
-  { id: "december", label: "December" },
+const MONTH_IDS = [
+  "january", "february", "march", "april", "may", "june",
+  "july", "august", "september", "october", "november", "december",
 ];
 
-const P2P_RULES = [
-  {
-    id: "market",
-    name: "Market price",
-    desc: "Members set their own selling prices, and energy is purchased from the cheapest available offer first.",
-  },
-  {
-    id: "one-price",
-    name: "Single price",
-    desc: "All energy exchanges use the same price, determined by supply and demand.",
-  },
-  {
-    id: "social",
-    name: "Social priority",
-    desc: "Priority is given to members who have achieved the lowest savings so far.",
-  },
-  {
-    id: "environmental",
-    name: "Environmental priority",
-    desc: "Surplus energy is traded with other community members before being exported to the grid.",
-  },
-];
+const RULE_IDS = ["market", "one-price", "social", "environmental"];
 
 function formatDuration(totalMinutes) {
   if (totalMinutes === 0) return "0 min";
@@ -51,10 +21,11 @@ function formatDuration(totalMinutes) {
 }
 
 export default function AlternativesPage() {
+  const { t } = useTranslation();
   const { alternatives, setAlternatives, community } = useWizard();
   const [showErrors, setShowErrors] = useState(false);
 
-  const selectedMonths = alternatives.selectedMonths ?? MONTHS.map((month) => month.id);
+  const selectedMonths = alternatives.selectedMonths ?? MONTH_IDS;
   const selectedP2P = alternatives.selectedP2P ?? [];
   const communityRule = community.p2pRule;
 
@@ -88,7 +59,7 @@ export default function AlternativesPage() {
     );
   };
 
-  const allMonthsSelected = selectedMonths.length === MONTHS.length;
+  const allMonthsSelected = selectedMonths.length === MONTH_IDS.length;
   const totalScenarios = selectedMonths.length * effectiveSelectedP2P.length;
   const estimatedMinutes = totalScenarios * 2;
   const canContinue = selectedMonths.length > 0 && effectiveSelectedP2P.length > 0;
@@ -102,30 +73,25 @@ export default function AlternativesPage() {
     <main className="page-width alternatives-page">
       <DataHeader
         step={4}
-        title="Scenarios"
-        description="Choose the evaluation months and energy-sharing rules to compare in the simulation."
+        title={t("wizard.alternatives.title")}
+        description={t("wizard.alternatives.description")}
       />
 
       <StepProgress current={4} />
 
       <div className="alternatives-sections">
         <SectionCard
-          title="Evaluation months"
-          description="Select the months you want to include in the comparison."
+          title={t("wizard.alternatives.monthsTitle")}
+          description={t("wizard.alternatives.monthsDesc")}
           action={
             <div className="quiet-toggle-group">
               <button
                 type="button"
                 className="quiet-toggle-btn"
-                onClick={() =>
-                  updateSelection(
-                    "selectedMonths",
-                    MONTHS.map((month) => month.id)
-                  )
-                }
+                onClick={() => updateSelection("selectedMonths", MONTH_IDS)}
                 disabled={allMonthsSelected}
               >
-                Select all
+                {t("common.selectAll")}
               </button>
               <span className="quiet-toggle-sep">·</span>
               <button
@@ -134,24 +100,24 @@ export default function AlternativesPage() {
                 onClick={() => updateSelection("selectedMonths", [])}
                 disabled={selectedMonths.length === 0}
               >
-                Deselect all
+                {t("common.deselectAll")}
               </button>
             </div>
           }
         >
           <div className="month-pill-grid">
-            {MONTHS.map((month) => {
-              const selected = selectedMonths.includes(month.id);
+            {MONTH_IDS.map((monthId) => {
+              const selected = selectedMonths.includes(monthId);
 
               return (
                 <button
-                  key={month.id}
+                  key={monthId}
                   type="button"
                   aria-pressed={selected}
                   className={`month-pill ${selected ? "selected" : ""}`}
-                  onClick={() => toggleItem("selectedMonths", month.id)}
+                  onClick={() => toggleItem("selectedMonths", monthId)}
                 >
-                  {month.label}
+                  {t(`months.${monthId}`)}
                 </button>
               );
             })}
@@ -159,33 +125,33 @@ export default function AlternativesPage() {
         </SectionCard>
 
         <SectionCard
-          title="Energy sharing rules"
-          description="Select the rules to compare against the community baseline."
+          title={t("common.sharingRules")}
+          description={t("wizard.alternatives.rulesDesc")}
         >
           <div className="rule-grid">
-            {P2P_RULES.map((rule) => {
-              const isFixed = rule.id === communityRule;
-              const selected = isFixed || effectiveSelectedP2P.includes(rule.id);
+            {RULE_IDS.map((ruleId) => {
+              const isFixed = ruleId === communityRule;
+              const selected = isFixed || effectiveSelectedP2P.includes(ruleId);
 
               return (
                 <button
-                  key={rule.id}
+                  key={ruleId}
                   type="button"
                   aria-pressed={selected}
                   disabled={isFixed}
                   className={`rule-option ${selected ? "selected" : ""} ${isFixed ? "locked" : ""}`}
-                  onClick={() => toggleItem("selectedP2P", rule.id)}
+                  onClick={() => toggleItem("selectedP2P", ruleId)}
                 >
                   <span className="rule-option-header">
-                    <strong>{rule.name}</strong>
+                    <strong>{t(`rules.${ruleId}.label`)}</strong>
                     {isFixed && (
                       <span className="baseline-badge">
                         <Lock size={11} />
-                        Baseline
+                        {t("common.baseline")}
                       </span>
                     )}
                   </span>
-                  <span className="rule-option-desc">{rule.desc}</span>
+                  <span className="rule-option-desc">{t(`rules.${ruleId}.description`)}</span>
                 </button>
               );
             })}
@@ -195,33 +161,36 @@ export default function AlternativesPage() {
 
       <section className="scenario-matrix-bar">
         <div className="scenario-metric">
-          <span className="scenario-metric-label">Evaluation months</span>
+          <span className="scenario-metric-label">{t("wizard.alternatives.monthsTitle")}</span>
           <div className="scenario-metric-value">
             <strong>{selectedMonths.length}</strong>
-            <span>of {MONTHS.length} months</span>
+            <span>{t("wizard.alternatives.ofMonths", { total: MONTH_IDS.length })}</span>
           </div>
         </div>
 
         <div className="scenario-metric">
-          <span className="scenario-metric-label">Sharing rules</span>
+          <span className="scenario-metric-label">{t("common.sharingRules")}</span>
           <div className="scenario-metric-value">
             <strong>{effectiveSelectedP2P.length}</strong>
-            <span>of {P2P_RULES.length} rules</span>
+            <span>{t("wizard.alternatives.ofRules", { total: RULE_IDS.length })}</span>
           </div>
         </div>
 
         <div className="scenario-metric">
-          <span className="scenario-metric-label">Scenarios</span>
+          <span className="scenario-metric-label">{t("steps.scenarios")}</span>
           <div className="scenario-metric-value">
             <strong>{totalScenarios}</strong>
             <span>
-              {selectedMonths.length} × {effectiveSelectedP2P.length} combinations
+              {t("wizard.alternatives.combinations", {
+                months: selectedMonths.length,
+                rules: effectiveSelectedP2P.length,
+              })}
             </span>
           </div>
         </div>
 
         <div className="scenario-metric">
-          <span className="scenario-metric-label">Estimated runtime</span>
+          <span className="scenario-metric-label">{t("wizard.alternatives.estimatedRuntime")}</span>
           <div className="scenario-metric-value">
             <strong>{formatDuration(estimatedMinutes)}</strong>
           </div>
@@ -229,22 +198,16 @@ export default function AlternativesPage() {
       </section>
 
       {showErrors && !canContinue && (
-        <p className="validation-summary">
-          Select at least one month to continue.
-        </p>
+        <p className="validation-summary">{t("wizard.alternatives.validationError")}</p>
       )}
 
       <DataFooter
         step={4}
-        status={
-          totalScenarios === 1
-            ? "1 scenario configured"
-            : `${totalScenarios} scenarios configured`
-        }
+        status={t("wizard.alternatives.configured", { count: totalScenarios })}
         detail={
           canContinue
-            ? "Next step: Review"
-            : "Select at least one month to continue."
+            ? t("wizard.alternatives.nextStep")
+            : t("wizard.alternatives.validationError")
         }
         nextTo="/configure/review"
         previousTo="/configure/prosumers"

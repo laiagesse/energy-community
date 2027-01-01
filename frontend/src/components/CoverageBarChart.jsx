@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import IndicatorCard from "./IndicatorCard";
 import { ENERGY_BREAKDOWN_COLORS } from "../utils/sectionTheme";
+import { formatEnergy, formatPercent, formatNumber } from "../utils/formatKpi";
 
 function getNiceStep(value) {
   if (value <= 0) return 1;
@@ -18,17 +20,22 @@ export default function CoverageBarChart({
   periodType,
   selectedPeriodId,
   onSelectPeriod,
-  ariaLabel = "Consumption coverage by period",
+  ariaLabel,
 }) {
+  const { t, i18n } = useTranslation();
   const [hovered, setHovered] = useState(null);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+
+  const ownLabel = t("common.ownResources");
+  const p2pLabel = t("common.p2pExchange");
+  const gridLabel = t("common.grid");
 
   const maxTotalLoad = Math.max(0, ...data.map((item) => item.totalLoad ?? 0));
   const hasTotalLoad = data.some((item) => item.totalLoad != null);
   const tickSize = getNiceStep(maxTotalLoad / 5);
   const tickIntervals = maxTotalLoad > 0 ? Math.ceil(maxTotalLoad / tickSize) : 5;
   const chartScale = tickSize * tickIntervals;
-  const fractionDigits = tickSize < 0.1 ? 3 : tickSize < 1 ? 2 : 1;
+  const fractionDigits = tickSize < 0.1 ? 2 : tickSize < 1 ? 1 : 0;
 
   const ticks = Array.from({ length: tickIntervals + 1 }, (_, index) => ({
     value: tickSize * index,
@@ -66,22 +73,22 @@ export default function CoverageBarChart({
         <div className="chart-legend">
           <div>
             <i style={{ background: ENERGY_BREAKDOWN_COLORS.own }} />
-            <span>Own resources</span>
+            <span>{ownLabel}</span>
           </div>
           <div>
             <i style={{ background: ENERGY_BREAKDOWN_COLORS.p2p }} />
-            <span>P2P exchange</span>
+            <span>{p2pLabel}</span>
           </div>
           <div>
             <i style={{ background: ENERGY_BREAKDOWN_COLORS.grid }} />
-            <span>Grid</span>
+            <span>{gridLabel}</span>
           </div>
         </div>
       </div>
 
-      <div className="coverage-chart-layout" role="group" aria-label={ariaLabel}>
-        <div className="coverage-y-axis-title">Total demand (kWh)</div>
-        <div className="coverage-y-axis" aria-label="Total load in kilowatt-hours">
+      <div className="coverage-chart-layout" role="group" aria-label={ariaLabel || t("results.charts.coverageAria")}>
+        <div className="coverage-y-axis-title">{t("results.charts.totalDemand")}</div>
+        <div className="coverage-y-axis" aria-label={t("results.charts.totalDemand")}>
           {ticks.map((tick) => (
             <span
               className="coverage-y-tick"
@@ -89,9 +96,7 @@ export default function CoverageBarChart({
               style={{ top: `${tick.position}%` }}
             >
               {hasTotalLoad
-                ? tick.value.toLocaleString("en-GB", {
-                    maximumFractionDigits: fractionDigits,
-                  })
+                ? formatNumber(tick.value, fractionDigits, i18n.language)
                 : "—"}{" "}
               kWh
             </span>
@@ -113,19 +118,19 @@ export default function CoverageBarChart({
             {data.map((item, idx) => {
               const segments = [
                 {
-                  label: "Own resources",
+                  label: ownLabel,
                   value: item.own,
                   quantity: item.ownKwh,
                   color: ENERGY_BREAKDOWN_COLORS.own,
                 },
                 {
-                  label: "P2P exchange",
+                  label: p2pLabel,
                   value: item.p2p,
                   quantity: item.p2pKwh,
                   color: ENERGY_BREAKDOWN_COLORS.p2p,
                 },
                 {
-                  label: "Grid",
+                  label: gridLabel,
                   value: item.grid,
                   quantity: item.gridKwh,
                   color: ENERGY_BREAKDOWN_COLORS.grid,
@@ -147,9 +152,7 @@ export default function CoverageBarChart({
                   role="button"
                   tabIndex={0}
                   aria-pressed={selectedPeriodId === item.id}
-                  aria-label={`Select ${item.label}; total consumption ${
-                    item.totalLoad != null ? item.totalLoad.toFixed(1) : "unavailable"
-                  } kWh`}
+                  aria-label={`${item.label}: ${formatEnergy(item.totalLoad, i18n.language)}`}
                   onClick={() => onSelectPeriod(item.id)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
@@ -187,9 +190,9 @@ export default function CoverageBarChart({
                     >
                       <strong>{hovered.label}</strong>
                       <span>
-                        {hovered.value.toFixed(1)}% ·{" "}
+                        {formatPercent(hovered.value, i18n.language)} ·{" "}
                         {hovered.quantity != null
-                          ? `${hovered.quantity.toFixed(1)} kWh`
+                          ? formatEnergy(hovered.quantity, i18n.language)
                           : "—"}
                       </span>
                     </div>
@@ -215,21 +218,14 @@ export default function CoverageBarChart({
               </span>
             ))}
           </div>
-          <div className="coverage-x-axis-title">Period</div>
+          <div className="coverage-x-axis-title">{t("results.charts.period")}</div>
         </div>
       </div>
 
       {selectedItem && (
         <p className="coverage-selected-total" role="status">
-          Total energy consumed in {selectedItem.label}:{" "}
-          <strong>
-            {selectedItem.totalLoad != null
-              ? selectedItem.totalLoad.toLocaleString("en-GB", {
-                  maximumFractionDigits: 1,
-                })
-              : "—"}{" "}
-            kWh
-          </strong>
+          {t("results.charts.totalConsumedIn", { period: selectedItem.label })}{" "}
+          <strong>{formatEnergy(selectedItem.totalLoad, i18n.language)}</strong>
         </p>
       )}
     </IndicatorCard>

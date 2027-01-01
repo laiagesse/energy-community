@@ -1,10 +1,12 @@
 import { Fragment, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Check, ChevronDown, ChevronUp, SlidersHorizontal } from "lucide-react";
 import {
   formatComparisonValue,
   getBestColumnIndex,
   getComparisonIndicatorValue,
 } from "../utils/comparisonHelpers";
+import KpiTooltip from "./KpiTooltip";
 
 export function IndicatorCatalogPicker({
   sections,
@@ -12,6 +14,7 @@ export function IndicatorCatalogPicker({
   onChangeSelected,
   onApply,
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const allIds = sections.flatMap((section) =>
     section.indicators.map((indicator) => indicator.id)
@@ -45,9 +48,9 @@ export function IndicatorCatalogPicker({
       >
         <span className="catalog-heading-title">
           <SlidersHorizontal size={15} />
-          <strong>Full indicator catalogue</strong>
+          <strong>{t("results.compare.catalogTitle")}</strong>
           <span className="catalog-count">
-            {selectedIds.length} / {allIds.length} selected
+            {t("common.selectedCount", { count: selectedIds.length, total: allIds.length })}
           </span>
         </span>
         <span className="catalog-chevron" aria-hidden="true">
@@ -59,10 +62,10 @@ export function IndicatorCatalogPicker({
         <>
           <div className="catalog-actions">
             <button type="button" onClick={() => onChangeSelected(allIds)}>
-              Select all
+              {t("common.selectAll")}
             </button>
             <button type="button" onClick={() => onChangeSelected([])}>
-              Deselect all
+              {t("common.deselectAll")}
             </button>
           </div>
 
@@ -98,7 +101,7 @@ export function IndicatorCatalogPicker({
                     >
                       {allSelected ? "✓" : someSelected ? "−" : ""}
                     </span>
-                    <span>{section.title}</span>
+                    <span>{section.titleKey ? t(section.titleKey) : section.title}</span>
                     <span className="section-count">
                       {selectedCount}/{section.indicators.length}
                     </span>
@@ -111,7 +114,7 @@ export function IndicatorCatalogPicker({
                         checked={selectedIds.includes(indicator.id)}
                         onChange={() => toggleIndicator(indicator.id)}
                       />
-                      <span>{indicator.label}</span>
+                      <span>{indicator.labelKey ? t(indicator.labelKey) : indicator.label}</span>
                     </label>
                   ))}
                 </section>
@@ -129,7 +132,7 @@ export function IndicatorCatalogPicker({
               }}
             >
               <Check size={15} />
-              <span>Apply filters</span>
+              <span>{t("common.applyFilters")}</span>
             </button>
           </div>
         </>
@@ -145,6 +148,7 @@ export function ComparisonMatrixTable({
   getColumnKpiData,
   period,
 }) {
+  const { t, i18n } = useTranslation();
   const groupedSections = sections
     .map((section) => ({
       ...section,
@@ -164,7 +168,7 @@ export function ComparisonMatrixTable({
       <table className="comparison-table">
         <thead>
           <tr>
-            <th className="indicator-column">Indicator</th>
+            <th className="indicator-column">{t("results.compare.indicatorColumn")}</th>
             {columns.map((col) => (
               <th key={col.id}>
                 <span className="scenario-table-name">
@@ -187,7 +191,7 @@ export function ComparisonMatrixTable({
                 <td colSpan={columns.length + 1}>
                   <span className="comparison-section-badge">
                     <i style={{ background: section.color }} />
-                    {section.title}
+                    {section.titleKey ? t(section.titleKey) : section.title}
                   </span>
                 </td>
               </tr>
@@ -208,21 +212,23 @@ export function ComparisonMatrixTable({
                   0,
                   ...numericValues.map((val) => Math.abs(val))
                 );
+                const label = indicator.labelKey ? t(indicator.labelKey) : indicator.label;
+                const info = indicator.infoKey ? t(indicator.infoKey) : undefined;
 
                 return (
                   <tr key={indicator.id}>
                     <td className="indicator-column">
-                      <strong style={{ borderColor: section.color }}>
-                        {indicator.label}
-                      </strong>
+                      <div className="indicator-label-row" style={{ borderColor: section.color }}>
+                        {info ? (
+                          <KpiTooltip content={info}>
+                            <strong style={{ borderColor: section.color }}>{label}</strong>
+                          </KpiTooltip>
+                        ) : (
+                          <strong style={{ borderColor: section.color }}>{label}</strong>
+                        )}
+                      </div>
                       <small>
-                        {indicator.direction === "higher"
-                          ? "↑ Higher is better"
-                          : indicator.direction === "lower"
-                            ? "↓ Lower is better"
-                            : indicator.direction === "closestOne"
-                              ? "→ Closer to 1 is better"
-                              : "Reference metric"}
+                        {t(`kpiDirections.${indicator.direction || "none"}`)}
                       </small>
                     </td>
 
@@ -239,9 +245,9 @@ export function ComparisonMatrixTable({
                           <div className="comparison-cell-content">
                             <div className="comparison-value-row">
                               <span className={isBest ? "best-value" : ""}>
-                                {formatComparisonValue(val, indicator.format)}
+                                {formatComparisonValue(val, indicator.format, i18n.language)}
                               </span>
-                              {isBest && <span className="best-pill">Best</span>}
+                              {isBest && <span className="best-pill">{t("common.best")}</span>}
                             </div>
                             {val != null && maxAbs > 0 && (
                               <div className="comparison-mini-bar" aria-hidden="true">
@@ -268,7 +274,7 @@ export function ComparisonMatrixTable({
           {totalRows === 0 && (
             <tr>
               <td colSpan={columns.length + 1} className="empty-table">
-                Select indicators from the catalogue above and click “Apply filters”.
+                {t("results.compare.emptyTable")}
               </td>
             </tr>
           )}

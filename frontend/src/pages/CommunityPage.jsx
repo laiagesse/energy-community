@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useWizard } from "../context/WizardContext";
 import { Field, SectionCard, DataFooter, DataHeader, RadioCard } from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
@@ -20,66 +21,45 @@ const defaultValues = {
   p2pRule: "market",
 };
 
-const groups = [
-  {
-    title: "Community installations",
-    description: "Installed capacity of each technology shared by the community.",
-    fields: [
-      ["communityPv", "Solar PV", "kW", defaultValues.communityPv],
-      ["communityWind", "Wind", "kW", defaultValues.communityWind],
-      ["communityBattery", "Battery", "kWh", defaultValues.communityBattery],
-    ],
-  },
-  {
-    title: "Investment costs",
-    description: "Initial investment cost for each technology.",
-    fields: [
-      ["pvCost", "Solar PV", "€/kW", defaultValues.pvCost],
-      ["windCost", "Wind", "€/kW", defaultValues.windCost],
-      ["batteryCost", "Battery", "€/kWh", defaultValues.batteryCost],
-    ],
-  },
-  {
-    title: "Lifespan",
-    description: "Expected lifespan of each technology.",
-    fields: [
-      ["pvLife", "Solar PV", "years", defaultValues.pvLife],
-      ["windLife", "Wind", "years", defaultValues.windLife],
-      ["batteryLife", "Battery", "years", defaultValues.batteryLife],
-    ],
-  },
-];
-
-const rules = [
-  {
-    id: "market",
-    title: "Market price",
-    description:
-      "Members set their own selling prices, and energy is purchased from the cheapest available offer first.",
-  },
-  {
-    id: "one-price",
-    title: "Single price",
-    description:
-      "All energy exchanges use the same price, determined by supply and demand.",
-  },
-  {
-    id: "social",
-    title: "Social priority",
-    description:
-      "Priority is given to members who have achieved the lowest savings so far.",
-  },
-  {
-    id: "environmental",
-    title: "Environmental priority",
-    description:
-      "Surplus energy is traded with other community members before being exported to the grid.",
-  },
-];
+const RULE_IDS = ["market", "one-price", "social", "environmental"];
 
 export default function CommunityPage() {
+  const { t } = useTranslation();
   const { community, setCommunity } = useWizard();
   const form = community;
+
+  const groups = [
+    {
+      key: "installations",
+      title: t("wizard.community.installationsTitle"),
+      description: t("wizard.community.installationsDesc"),
+      fields: [
+        ["communityPv", t("common.solarPv"), "kW", defaultValues.communityPv],
+        ["communityWind", t("common.wind"), "kW", defaultValues.communityWind],
+        ["communityBattery", t("common.battery"), "kWh", defaultValues.communityBattery],
+      ],
+    },
+    {
+      key: "costs",
+      title: t("wizard.community.costsTitle"),
+      description: t("wizard.community.costsDesc"),
+      fields: [
+        ["pvCost", t("common.solarPv"), "€/kW", defaultValues.pvCost],
+        ["windCost", t("common.wind"), "€/kW", defaultValues.windCost],
+        ["batteryCost", t("common.battery"), "€/kWh", defaultValues.batteryCost],
+      ],
+    },
+    {
+      key: "lifespan",
+      title: t("wizard.community.lifespanTitle"),
+      description: t("wizard.community.lifespanDesc"),
+      fields: [
+        ["pvLife", t("common.solarPv"), t("common.years"), defaultValues.pvLife],
+        ["windLife", t("common.wind"), t("common.years"), defaultValues.windLife],
+        ["batteryLife", t("common.battery"), t("common.years"), defaultValues.batteryLife],
+      ],
+    },
+  ];
 
   const update = (key, value) => {
     const normalized = typeof value === "string" ? value.replace(",", ".") : value;
@@ -95,19 +75,19 @@ export default function CommunityPage() {
 
   const numericError = (key) => {
     const value = String(form[key] ?? "").trim().replace(",", ".");
-    if (!value) return "This field is required.";
+    if (!value) return t("validation.required");
 
     const isNonNegativeFormat = /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value);
     const num = Number(value);
 
     if (["pvLife", "windLife", "batteryLife"].includes(key)) {
       if (!isNonNegativeFormat || !Number.isInteger(num) || num <= 0) {
-        return "Enter a whole number greater than 0.";
+        return t("validation.wholePositive");
       }
       return "";
     }
 
-    if (!isNonNegativeFormat) return "Enter 0 or a positive value.";
+    if (!isNonNegativeFormat) return t("validation.nonNegative");
     return "";
   };
 
@@ -122,7 +102,7 @@ export default function CommunityPage() {
 
   const hasErrors =
     Object.values(errors).some(Boolean) ||
-    !rules.some((rule) => rule.id === form.p2pRule);
+    !RULE_IDS.includes(form.p2pRule);
 
   const count = fieldKeys.filter((key) => !errors[key]).length;
   const canContinue = !hasErrors;
@@ -136,15 +116,15 @@ export default function CommunityPage() {
     <main className="page-width">
       <DataHeader
         step={2}
-        title="Community"
-        description="Configure the community's installations, investment costs and energy-sharing strategy."
+        title={t("wizard.community.title")}
+        description={t("wizard.community.description")}
         action={
           <button
             className="button-secondary"
             type="button"
             onClick={fillDefaults}
           >
-            Fill with default values
+            {t("common.fillDefaults")}
           </button>
         }
       />
@@ -153,7 +133,7 @@ export default function CommunityPage() {
       <div className="card-grid">
         {groups.map((group) => (
           <SectionCard
-            key={group.title}
+            key={group.key}
             title={group.title}
             description={group.description}
           >
@@ -165,7 +145,7 @@ export default function CommunityPage() {
                   value={form[key]}
                   onChange={(value) => update(key, value)}
                   unit={unit}
-                  placeholder={`e.g. ${placeholder}`}
+                  placeholder={t("wizard.community.example", { value: placeholder })}
                   error={showErrors ? errors[key] : ""}
                 />
               ))}
@@ -174,16 +154,18 @@ export default function CommunityPage() {
         ))}
 
         <SectionCard
-          title="Battery strategy"
-          description="Maximum electricity price at which the battery can charge from the grid."
+          title={t("wizard.community.batteryTitle")}
+          description={t("wizard.community.batteryDesc")}
         >
           <div className="wizard-fields one-col">
             <Field
-              label="Maximum purchase price for charging"
+              label={t("wizard.community.batteryChargePrice")}
               value={form.batteryChargePrice}
               onChange={(value) => update("batteryChargePrice", value)}
               unit="€/kWh"
-              placeholder={`e.g. ${defaultValues.batteryChargePrice}`}
+              placeholder={t("wizard.community.example", {
+                value: defaultValues.batteryChargePrice,
+              })}
               error={showErrors ? errors.batteryChargePrice : ""}
             />
           </div>
@@ -191,19 +173,19 @@ export default function CommunityPage() {
       </div>
 
       <SectionCard
-        title="Energy sharing rule"
-        description="Choose how surplus energy is allocated and traded between community members."
+        title={t("wizard.community.sharingTitle")}
+        description={t("wizard.community.sharingDesc")}
       >
         <div className="rule-grid">
-          {rules.map((rule) => (
+          {RULE_IDS.map((ruleId) => (
             <RadioCard
-              key={rule.id}
+              key={ruleId}
               name="p2pRule"
-              value={rule.id}
-              selected={form.p2pRule === rule.id}
+              value={ruleId}
+              selected={form.p2pRule === ruleId}
               onChange={(value) => update("p2pRule", value)}
-              title={rule.title}
-              description={rule.description}
+              title={t(`rules.${ruleId}.label`)}
+              description={t(`rules.${ruleId}.description`)}
             />
           ))}
         </div>
@@ -211,8 +193,8 @@ export default function CommunityPage() {
 
       <DataFooter
         step={2}
-        status={`${count} of 10 fields completed`}
-        detail="Enter your own values or continue with the default configuration."
+        status={t("wizard.community.fieldsCompleted", { count })}
+        detail={t("wizard.community.footerDetail")}
         nextTo="/configure/prosumers"
         previousTo="/configure/data"
         onNext={next}

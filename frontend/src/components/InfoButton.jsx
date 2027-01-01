@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
-export default function InfoButton({ content }) {
+export default function InfoButton({ content, label }) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef(null);
 
@@ -30,9 +32,12 @@ export default function InfoButton({ content }) {
       <button
         type="button"
         className="info-button"
-        aria-label="More information"
+        aria-label={label ? t("common.moreInfoAbout", { title: label }) : t("common.moreInfo")}
         aria-expanded={isOpen}
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsOpen((prev) => !prev);
+        }}
       >
         <svg
           viewBox="0 0 24 24"
@@ -53,7 +58,7 @@ export default function InfoButton({ content }) {
 
       {isOpen && (
         <div className="info-button-popup" role="tooltip">
-          {content}
+          {typeof content === "string" ? <p>{content}</p> : content}
         </div>
       )}
     </div>

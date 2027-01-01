@@ -1,46 +1,41 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { Plus, Pencil, Trash2, Copy } from "lucide-react";
 
 import { useWizard } from "../context/WizardContext";
 import { Field, SectionCard, DataFooter, DataHeader, UploadRow, RadioCard } from "../components/WizardUI";
 import StepProgress from "../components/StepProgress";
 import { FileFormatGuide } from "../components/FileFormatGuide";
+import { formatNumber } from "../utils/formatKpi";
 
-const PROFILES = [
-  { id: "working_couple_2", label: "Working couple · 2 people" },
-  { id: "family_3_children_5", label: "Family with 3 children · 5 people" },
-  { id: "couple_child_grandparents_5", label: "Couple, 1 child and 2 grandparents · 5 people" },
-  { id: "single_retiree_1", label: "Single retiree · 1 person" },
-  { id: "retired_couple_2", label: "Retired couple · 2 people" },
+const PROFILE_IDS = [
+  "working_couple_2",
+  "family_3_children_5",
+  "couple_child_grandparents_5",
+  "single_retiree_1",
+  "retired_couple_2",
 ];
 
-const TARIFF_OPTIONS = [
-  { id: "fixed", label: "Fixed", description: "Constant purchase and selling prices per kWh." },
-  { id: "time_of_use", label: "Time-of-use", description: "Different prices for off-peak, mid-peak and peak periods." },
-  { id: "dynamic", label: "Dynamic", description: "Hourly prices from default market data or CSV files." },
-];
+const TARIFF_IDS = ["fixed", "time_of_use", "dynamic"];
 
-const PROSUMER_SORT_COLUMNS = [
-  ["ID", "id"],
-  ["SHARE (α)", "alpha"],
-  ["CONSUMPTION", "consumption"],
-  ["PV [kW]", "pv"],
-  ["WIND [kW]", "wind"],
-  ["BATTERY [kWh]", "battery"],
-  ["TARIFF", "tariff"],
+const PROSUMER_SORT_KEYS = [
+  ["id", "id"],
+  ["alpha", "alpha"],
+  ["consumption", "consumption"],
+  ["pv", "pv"],
+  ["wind", "wind"],
+  ["battery", "battery"],
+  ["tariff", "tariff"],
 ];
 
 const PERIODS = [
-  { id: "offPeak", label: "Off-peak", placeholderBuy: "e.g. 0.1200", placeholderSell: "e.g. 0.0700" },
-  { id: "midPeak", label: "Mid-peak", placeholderBuy: "e.g. 0.1800", placeholderSell: "e.g. 0.0800" },
-  { id: "peak", label: "Peak", placeholderBuy: "e.g. 0.2500", placeholderSell: "e.g. 0.1000" },
+  { id: "offPeak", placeholderBuy: "0.1200", placeholderSell: "0.0700" },
+  { id: "midPeak", placeholderBuy: "0.1800", placeholderSell: "0.0800" },
+  { id: "peak", placeholderBuy: "0.2500", placeholderSell: "0.1000" },
 ];
 
-const CSV_HEADERS = [
-  "Prosumer ID", "alpha",
-  "pw_pv", "pw_wt", "ic_B", "tariff",
-];
+const CSV_HEADERS = ["Prosumer ID", "alpha", "pw_pv", "pw_wt", "ic_B", "tariff"];
 
 let uidFallbackCounter = 0;
 function createUid() {
@@ -59,13 +54,15 @@ const createFixedTariff = (purchasePrice = "", sellingPrice = "") => ({
 
 const createTimeOfUseTariff = (values = {}) => ({
   type: "time_of_use",
-  periods: Object.fromEntries(PERIODS.map(({ id }) => [
-    id,
-    {
-      purchasePrice: values[id]?.purchasePrice ?? "",
-      sellingPrice: values[id]?.sellingPrice ?? "",
-    },
-  ])),
+  periods: Object.fromEntries(
+    PERIODS.map(({ id }) => [
+      id,
+      {
+        purchasePrice: values[id]?.purchasePrice ?? "",
+        sellingPrice: values[id]?.sellingPrice ?? "",
+      },
+    ])
+  ),
 });
 
 const createDynamicTariff = (priceSource = "example", purchaseFile = null, sellingFile = null) => ({
@@ -138,20 +135,21 @@ const normalizeDecimal = (value) =>
 
 function isValidNumber(value, min = 0, max = Infinity) {
   const normalized = String(value ?? "").trim().replace(",", ".");
-  return normalized !== ""
-    && /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)
-    && Number(normalized) >= min
-    && Number(normalized) <= max;
+  return (
+    normalized !== "" &&
+    /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized) &&
+    Number(normalized) >= min &&
+    Number(normalized) <= max
+  );
 }
 
-function validateCsvFile(file) {
+function validateCsvFileKey(file) {
   if (!file) return "";
-  if (!file.name.toLowerCase().endsWith(".csv")) return "Please select a .csv file.";
-  if (file.size === 0) return "The selected CSV file is empty.";
+  if (!file.name.toLowerCase().endsWith(".csv")) return "validation.csvOnly";
+  if (file.size === 0) return "validation.csvEmpty";
   return "";
 }
 
-// CSV row parser supporting quoted values and configurable delimiter ("," or ";").
 function parseCsvRow(line, delimiter = ",") {
   const values = [];
   let value = "";
@@ -179,14 +177,14 @@ function parseCsvRow(line, delimiter = ",") {
   return values;
 }
 
-async function parseProsumerImport(file) {
+async function parseProsumerImport(file, t) {
   const lines = (await file.text())
     .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
     .filter((line) => line.trim());
 
   if (lines.length === 0) {
-    throw new Error(`Use the provided template with these headers: ${CSV_HEADERS.join("; ")}.`);
+    throw new Error(t("wizard.prosumers.importErrors.headers", { headers: CSV_HEADERS.join("; ") }));
   }
 
   const headerLine = lines[0];
@@ -194,30 +192,30 @@ async function parseProsumerImport(file) {
   const rows = lines.map((line) => parseCsvRow(line, delimiter));
 
   if (rows.length < 2 || rows[0].join("|") !== CSV_HEADERS.join("|")) {
-    throw new Error(`Use the provided template with these headers: ${CSV_HEADERS.join(delimiter)}.`);
+    throw new Error(t("wizard.prosumers.importErrors.headers", { headers: CSV_HEADERS.join(delimiter) }));
   }
 
   if (rows.length - 1 > 1000) {
-    throw new Error("The backend supports at most 1,000 prosumers.");
+    throw new Error(t("wizard.prosumers.importErrors.maxRows"));
   }
 
   const imported = rows.slice(1).map((row, index) => {
     const rowNumber = index + 2;
     if (row.length !== CSV_HEADERS.length) {
-      throw new Error(`Row ${rowNumber} must contain ${CSV_HEADERS.length} columns.`);
+      throw new Error(t("wizard.prosumers.importErrors.columns", { row: rowNumber, count: CSV_HEADERS.length }));
     }
 
     const [id, alpha, pv, wind, battery, tariffCode] = row;
     const numbers = [alpha, pv, wind, battery];
 
     if (!id || !["1", "2", "3"].includes(tariffCode)) {
-      throw new Error(`Row ${rowNumber} has an invalid ID or tariff code.`);
+      throw new Error(t("wizard.prosumers.importErrors.idOrTariff", { row: rowNumber }));
     }
     if (numbers.some((value) => !isValidNumber(value))) {
-      throw new Error(`Row ${rowNumber} contains an invalid numeric value.`);
+      throw new Error(t("wizard.prosumers.importErrors.numeric", { row: rowNumber }));
     }
     if (!isValidNumber(alpha, 0, 1)) {
-      throw new Error(`Row ${rowNumber}: alpha must be between 0 and 1.`);
+      throw new Error(t("wizard.prosumers.importErrors.alpha", { row: rowNumber }));
     }
 
     return {
@@ -226,60 +224,57 @@ async function parseProsumerImport(file) {
       alpha: normalizeDecimal(alpha),
       consumption: {
         source: "profile",
-        profileId: PROFILES[index % PROFILES.length].id,
+        profileId: PROFILE_IDS[index % PROFILE_IDS.length],
         file: null,
       },
       pv: normalizeDecimal(pv),
       wind: normalizeDecimal(wind),
       battery: normalizeDecimal(battery),
-      tariff: tariffCode === "1"
-        ? createFixedTariff("0.1699", "0.0800")
-        : tariffCode === "2"
-          ? createTimeOfUseTariff({
-              offPeak: { purchasePrice: "0.1279", sellingPrice: "0.0700" },
-              midPeak: { purchasePrice: "0.1677", sellingPrice: "0.0800" },
-              peak: { purchasePrice: "0.2186", sellingPrice: "0.1000" },
-            })
-          : createDynamicTariff(),
+      tariff:
+        tariffCode === "1"
+          ? createFixedTariff("0.1699", "0.0800")
+          : tariffCode === "2"
+            ? createTimeOfUseTariff({
+                offPeak: { purchasePrice: "0.1279", sellingPrice: "0.0700" },
+                midPeak: { purchasePrice: "0.1677", sellingPrice: "0.0800" },
+                peak: { purchasePrice: "0.2186", sellingPrice: "0.1000" },
+              })
+            : createDynamicTariff(),
     };
   });
 
   if (new Set(imported.map(({ id }) => id)).size !== imported.length) {
-    throw new Error("The CSV contains duplicated prosumer IDs.");
+    throw new Error(t("wizard.prosumers.importErrors.duplicates"));
   }
 
   return imported;
 }
 
 export function ProsumerFormPage() {
+  const { t } = useTranslation();
   const { uid } = useParams();
   const navigate = useNavigate();
 
   const { prosumers, setProsumers } = useWizard();
   const existing = uid ? prosumers.find((prosumer) => prosumer.uid === uid) : null;
 
-  const [form, setForm] = useState(() =>
-    existing ? { ...existing } : createInitialForm()
-  );
+  const [form, setForm] = useState(() => (existing ? { ...existing } : createInitialForm()));
   const [tariffType, setTariffType] = useState(existing?.tariff?.type || "fixed");
   const [tariffDrafts, setTariffDrafts] = useState(() => ({
-    fixed: existing?.tariff?.type === "fixed"
-      ? { ...existing.tariff }
-      : createFixedTariff(),
-    time_of_use: existing?.tariff?.type === "time_of_use"
-      ? {
-          ...existing.tariff,
-          periods: Object.fromEntries(PERIODS.map(({ id: periodId }) => [
-            periodId, { ...existing.tariff.periods[periodId] },
-          ])),
-        }
-      : createTimeOfUseTariff(),
-    dynamic: existing?.tariff?.type === "dynamic"
-      ? { ...existing.tariff }
-      : createDynamicTariff(),
+    fixed: existing?.tariff?.type === "fixed" ? { ...existing.tariff } : createFixedTariff(),
+    time_of_use:
+      existing?.tariff?.type === "time_of_use"
+        ? {
+            ...existing.tariff,
+            periods: Object.fromEntries(
+              PERIODS.map(({ id: periodId }) => [periodId, { ...existing.tariff.periods[periodId] }])
+            ),
+          }
+        : createTimeOfUseTariff(),
+    dynamic: existing?.tariff?.type === "dynamic" ? { ...existing.tariff } : createDynamicTariff(),
   }));
   const [showErrors, setShowErrors] = useState(false);
-  const [fileErrors, setFileErrors] = useState({});
+  const [fileErrorKeys, setFileErrorKeys] = useState({});
 
   const activeTariff = tariffDrafts[tariffType];
 
@@ -326,9 +321,9 @@ export function ProsumerFormPage() {
   };
 
   const handleFileSelect = (kind, file, onValid) => {
-    const error = validateCsvFile(file);
-    setFileErrors((prev) => ({ ...prev, [kind]: error }));
-    onValid(error ? null : file);
+    const errorKey = validateCsvFileKey(file);
+    setFileErrorKeys((prev) => ({ ...prev, [kind]: errorKey }));
+    onValid(errorKey ? null : file);
   };
 
   const fillDefaults = () => {
@@ -336,7 +331,7 @@ export function ProsumerFormPage() {
       uid: current.uid || createUid(),
       id: existing ? current.id : getNextProsumerId(prosumers),
       alpha: "0.200",
-      consumption: { source: "profile", profileId: PROFILES[0].id, file: null },
+      consumption: { source: "profile", profileId: PROFILE_IDS[0], file: null },
       pv: "3.00",
       wind: "2.00",
       battery: "5.00",
@@ -346,42 +341,41 @@ export function ProsumerFormPage() {
       ...current,
       fixed: createFixedTariff("0.1750", "0.0750"),
     }));
-    setFileErrors({});
+    setFileErrorKeys({});
     setShowErrors(false);
   };
 
   const normalizedId = String(form.id ?? "").trim();
-  const duplicateId = prosumers.some(
-    (other) => other.id === normalizedId && other.uid !== uid
-  );
+  const duplicateId = prosumers.some((other) => other.id === normalizedId && other.uid !== uid);
   const invalidId = !normalizedId || duplicateId;
   const invalidAlpha = !isValidNumber(form.alpha, 0, 1);
   const invalidPv = !isValidNumber(form.pv);
   const invalidWind = !isValidNumber(form.wind);
   const invalidBattery = !isValidNumber(form.battery);
 
-  const invalidConsumption = form.consumption.source === "profile"
-    ? !form.consumption.profileId
-    : !form.consumption.file || Boolean(fileErrors.consumption);
+  const invalidConsumption =
+    form.consumption.source === "profile"
+      ? !form.consumption.profileId
+      : !form.consumption.file || Boolean(fileErrorKeys.consumption);
 
-  const priceValues = tariffType === "fixed"
-    ? [activeTariff.purchasePrice, activeTariff.sellingPrice]
-    : tariffType === "time_of_use"
-      ? PERIODS.flatMap(({ id: periodId }) => [
-          activeTariff.periods[periodId].purchasePrice,
-          activeTariff.periods[periodId].sellingPrice,
-        ])
-      : [];
+  const priceValues =
+    tariffType === "fixed"
+      ? [activeTariff.purchasePrice, activeTariff.sellingPrice]
+      : tariffType === "time_of_use"
+        ? PERIODS.flatMap(({ id: periodId }) => [
+            activeTariff.periods[periodId].purchasePrice,
+            activeTariff.periods[periodId].sellingPrice,
+          ])
+        : [];
 
   const invalidPrices = priceValues.some((value) => !isValidNumber(value));
-  const invalidDynamicFiles = tariffType === "dynamic"
-    && activeTariff.priceSource === "custom"
-    && (
-      !activeTariff.purchaseFile
-      || !activeTariff.sellingFile
-      || Boolean(fileErrors.purchase)
-      || Boolean(fileErrors.selling)
-    );
+  const invalidDynamicFiles =
+    tariffType === "dynamic" &&
+    activeTariff.priceSource === "custom" &&
+    (!activeTariff.purchaseFile ||
+      !activeTariff.sellingFile ||
+      Boolean(fileErrorKeys.purchase) ||
+      Boolean(fileErrorKeys.selling));
 
   const goBack = () => navigate("/configure/prosumers");
 
@@ -389,22 +383,22 @@ export function ProsumerFormPage() {
     setShowErrors(true);
 
     if (
-      invalidId || invalidAlpha || invalidPv || invalidWind || invalidBattery
-      || invalidConsumption || invalidPrices || invalidDynamicFiles
+      invalidId || invalidAlpha || invalidPv || invalidWind || invalidBattery ||
+      invalidConsumption || invalidPrices || invalidDynamicFiles
     ) return;
 
     const savedProsumer = {
       ...form,
-      uid: existing ? existing.uid : (form.uid || createUid()),
+      uid: existing ? existing.uid : form.uid || createUid(),
       id: normalizedId,
       tariff: activeTariff,
     };
 
-    setProsumers((current) => (
+    setProsumers((current) =>
       uid
         ? current.map((prosumer) => (prosumer.uid === uid ? savedProsumer : prosumer))
         : [...current, savedProsumer]
-    ));
+    );
 
     goBack();
   };
@@ -412,55 +406,55 @@ export function ProsumerFormPage() {
   return (
     <main className="page-width">
       <Link className="results-back-link" to="/configure/prosumers">
-        ← Back to prosumers
+        {t("wizard.prosumerForm.back")}
       </Link>
 
       <DataHeader
         eyebrow=""
-        title={existing ? "Edit prosumer" : "Add prosumer"}
-        description={
-          existing
-            ? "Edit this member's consumption, installations and electricity tariff."
-            : "Configure a new member's consumption, installations and electricity tariff."
-        }
+        title={existing ? t("wizard.prosumerForm.editTitle") : t("wizard.prosumerForm.addTitle")}
+        description={existing ? t("wizard.prosumerForm.editDesc") : t("wizard.prosumerForm.addDesc")}
         action={
           <button type="button" className="button-secondary" onClick={fillDefaults}>
-            Fill with default values
+            {t("common.fillDefaults")}
           </button>
         }
       />
       <StepProgress current={3} />
 
       <SectionCard
-        title="Identification and share"
-        description="Set a unique identifier and this member's share of community installations."
+        title={t("wizard.prosumerForm.idShareTitle")}
+        description={t("wizard.prosumerForm.idShareDesc")}
       >
         <div className="wizard-fields two-cols">
           <Field
-            label="Prosumer ID"
+            label={t("wizard.prosumerForm.prosumerId")}
             type="text"
             value={form.id}
             onChange={(value) => updateForm("id", value)}
-            placeholder={`e.g. ${getNextProsumerId(prosumers)}`}
-            error={showErrors && invalidId
-              ? (duplicateId ? "This ID is already in use." : "Enter a prosumer ID.")
-              : ""}
+            placeholder={t("wizard.community.example", { value: getNextProsumerId(prosumers) })}
+            error={
+              showErrors && invalidId
+                ? duplicateId
+                  ? t("validation.duplicateId")
+                  : t("validation.enterProsumerId")
+                : ""
+            }
           />
           <Field
-            label="Share of community installations (α)"
+            label={t("wizard.prosumerForm.alphaLabel")}
             value={form.alpha}
             onChange={(value) => updateForm("alpha", value)}
-            placeholder="e.g. 0.200"
+            placeholder={t("wizard.community.example", { value: "0.200" })}
             min="0"
             max="1"
-            error={showErrors && invalidAlpha ? "Enter a number between 0 and 1." : ""}
+            error={showErrors && invalidAlpha ? t("validation.between0and1") : ""}
           />
         </div>
       </SectionCard>
 
       <SectionCard
-        title="Consumption"
-        description="Choose a default household profile or upload this member's hourly consumption data."
+        title={t("wizard.prosumerForm.consumptionTitle")}
+        description={t("wizard.prosumerForm.consumptionDesc")}
       >
         <div className="source-options">
           <RadioCard
@@ -473,46 +467,48 @@ export function ProsumerFormPage() {
                 profileId: form.consumption.profileId,
                 file: null,
               });
-              setFileErrors((prev) => ({ ...prev, consumption: "" }));
+              setFileErrorKeys((prev) => ({ ...prev, consumption: "" }));
             }}
-            title="Default profile"
-            description="Explore the simulation using predefined 1-year household consumption profiles."
+            title={t("wizard.prosumerForm.defaultProfileTitle")}
+            description={t("wizard.prosumerForm.defaultProfileDesc")}
           />
           <RadioCard
             name="consumptionSource"
             value="file"
             selected={form.consumption.source === "file"}
-            onChange={() => updateForm("consumption", {
-              source: "file",
-              profileId: null,
-              file: form.consumption.file,
-            })}
-            title="Upload your own data"
-            description="Upload hourly consumption data for this member in CSV format."
+            onChange={() =>
+              updateForm("consumption", {
+                source: "file",
+                profileId: null,
+                file: form.consumption.file,
+              })
+            }
+            title={t("wizard.data.customTitle")}
+            description={t("wizard.prosumerForm.customConsumptionDesc")}
           />
         </div>
 
         {showErrors && invalidConsumption && form.consumption.source === "profile" && (
-          <p className="field-error">Choose a consumption profile.</p>
+          <p className="field-error">{t("validation.chooseProfile")}</p>
         )}
 
         {form.consumption.source === "profile" ? (
           <div className="profile-grid">
-            {PROFILES.map((profile) => (
+            {PROFILE_IDS.map((profileId) => (
               <button
                 type="button"
-                key={profile.id}
-                className={`profile-option ${form.consumption.profileId === profile.id ? "selected" : ""}`}
-                onClick={() => updateConsumption({ profileId: profile.id })}
+                key={profileId}
+                className={`profile-option ${form.consumption.profileId === profileId ? "selected" : ""}`}
+                onClick={() => updateConsumption({ profileId })}
               >
-                {profile.label}
+                {t(`profiles.${profileId}`)}
               </button>
             ))}
           </div>
         ) : (
           <>
             <UploadRow
-              title="Hourly consumption"
+              title={t("wizard.prosumerForm.hourlyConsumption")}
               file={form.consumption.file}
               onFile={(file) =>
                 handleFileSelect("consumption", file, (validFile) =>
@@ -520,7 +516,13 @@ export function ProsumerFormPage() {
                 )
               }
               templateUrl="/templates/consumption.csv"
-              error={fileErrors.consumption || (showErrors && !form.consumption.file ? "Upload the consumption CSV file." : "")}
+              error={
+                fileErrorKeys.consumption
+                  ? t(fileErrorKeys.consumption)
+                  : showErrors && !form.consumption.file
+                    ? t("wizard.prosumerForm.consumptionFileError")
+                    : ""
+              }
             />
             <FileFormatGuide preset="consumption" />
           </>
@@ -528,48 +530,51 @@ export function ProsumerFormPage() {
       </SectionCard>
 
       <SectionCard
-        title="Individual installations"
-        description="Installed capacity of each technology owned by this member."
+        title={t("wizard.prosumerForm.installationsTitle")}
+        description={t("wizard.prosumerForm.installationsDesc")}
       >
         <div className="wizard-fields three-cols">
           <Field
-            label="Solar PV"
+            label={t("common.solarPv")}
             value={form.pv}
             onChange={(value) => updateForm("pv", value)}
             unit="kW"
-            placeholder="e.g. 3.00"
-            error={showErrors && invalidPv ? "Enter 0 or a positive value." : ""}
+            placeholder={t("wizard.community.example", { value: "3.00" })}
+            error={showErrors && invalidPv ? t("validation.nonNegative") : ""}
           />
           <Field
-            label="Wind"
+            label={t("common.wind")}
             value={form.wind}
             onChange={(value) => updateForm("wind", value)}
             unit="kW"
-            placeholder="e.g. 2.00"
-            error={showErrors && invalidWind ? "Enter 0 or a positive value." : ""}
+            placeholder={t("wizard.community.example", { value: "2.00" })}
+            error={showErrors && invalidWind ? t("validation.nonNegative") : ""}
           />
           <Field
-            label="Battery"
+            label={t("common.battery")}
             value={form.battery}
             onChange={(value) => updateForm("battery", value)}
             unit="kWh"
-            placeholder="e.g. 5.00"
-            error={showErrors && invalidBattery ? "Enter 0 or a positive value." : ""}
+            placeholder={t("wizard.community.example", { value: "5.00" })}
+            error={showErrors && invalidBattery ? t("validation.nonNegative") : ""}
           />
         </div>
       </SectionCard>
 
-      <SectionCard title="Electricity tariff" description="Choose a tariff type and enter its prices.">
+      <SectionCard
+        title={t("wizard.prosumerForm.tariffTitle")}
+        description={t("wizard.prosumerForm.tariffDesc")}
+      >
         <div className="tariff-options">
-          {TARIFF_OPTIONS.map((option) => (
+          {TARIFF_IDS.map((id) => (
             <RadioCard
-              key={option.id}
+              key={id}
               name="tariffType"
-              value={option.id}
-              selected={tariffType === option.id}
+              value={id}
+              selected={tariffType === id}
               onChange={setTariffType}
-              title={option.label}
-              description={option.description}
+              title={t(`tariffs.${id}.label`)}
+              description={t(`tariffs.${id}.description`)}
             />
           ))}
         </div>
@@ -578,22 +583,28 @@ export function ProsumerFormPage() {
           {tariffType === "fixed" && (
             <div className="wizard-fields two-cols">
               <Field
-                label="Purchase price"
+                label={t("wizard.prosumerForm.purchasePrice")}
                 value={activeTariff.purchasePrice}
                 onChange={(value) => updateTariff({ purchasePrice: value })}
                 unit="€/kWh"
-                placeholder="e.g. 0.1800"
-                error={showErrors && !isValidNumber(activeTariff.purchasePrice)
-                  ? "Enter 0 or a positive value." : ""}
+                placeholder={t("wizard.community.example", { value: "0.1800" })}
+                error={
+                  showErrors && !isValidNumber(activeTariff.purchasePrice)
+                    ? t("validation.nonNegative")
+                    : ""
+                }
               />
               <Field
-                label="Selling price"
+                label={t("wizard.prosumerForm.sellingPrice")}
                 value={activeTariff.sellingPrice}
                 onChange={(value) => updateTariff({ sellingPrice: value })}
                 unit="€/kWh"
-                placeholder="e.g. 0.0800"
-                error={showErrors && !isValidNumber(activeTariff.sellingPrice)
-                  ? "Enter 0 or a positive value." : ""}
+                placeholder={t("wizard.community.example", { value: "0.0800" })}
+                error={
+                  showErrors && !isValidNumber(activeTariff.sellingPrice)
+                    ? t("validation.nonNegative")
+                    : ""
+                }
               />
             </div>
           )}
@@ -605,25 +616,39 @@ export function ProsumerFormPage() {
 
                 return (
                   <div className="tariff-period" key={period.id}>
-                    <h4>{period.label}</h4>
+                    <h4>{t(`tariffs.periods.${period.id}`)}</h4>
                     <div className="wizard-fields">
                       <Field
-                        label="Purchase price"
+                        label={t("wizard.prosumerForm.purchasePrice")}
                         value={prices.purchasePrice}
-                        onChange={(value) => updatePeriodPrice(period.id, "purchasePrice", value)}
+                        onChange={(value) =>
+                          updatePeriodPrice(period.id, "purchasePrice", value)
+                        }
                         unit="€/kWh"
-                        placeholder={period.placeholderBuy}
-                        error={showErrors && !isValidNumber(prices.purchasePrice)
-                          ? "Enter 0 or a positive value." : ""}
+                        placeholder={t("wizard.community.example", {
+                          value: period.placeholderBuy,
+                        })}
+                        error={
+                          showErrors && !isValidNumber(prices.purchasePrice)
+                            ? t("validation.nonNegative")
+                            : ""
+                        }
                       />
                       <Field
-                        label="Selling price"
+                        label={t("wizard.prosumerForm.sellingPrice")}
                         value={prices.sellingPrice}
-                        onChange={(value) => updatePeriodPrice(period.id, "sellingPrice", value)}
+                        onChange={(value) =>
+                          updatePeriodPrice(period.id, "sellingPrice", value)
+                        }
                         unit="€/kWh"
-                        placeholder={period.placeholderSell}
-                        error={showErrors && !isValidNumber(prices.sellingPrice)
-                          ? "Enter 0 or a positive value." : ""}
+                        placeholder={t("wizard.community.example", {
+                          value: period.placeholderSell,
+                        })}
+                        error={
+                          showErrors && !isValidNumber(prices.sellingPrice)
+                            ? t("validation.nonNegative")
+                            : ""
+                        }
                       />
                     </div>
                   </div>
@@ -634,7 +659,7 @@ export function ProsumerFormPage() {
 
           {tariffType === "dynamic" && (
             <div className="dynamic-tariff-fields">
-              <h4>Hourly price source</h4>
+              <h4>{t("wizard.prosumerForm.hourlyPriceSource")}</h4>
               <div className="source-options">
                 <RadioCard
                   name="dynamicPriceSource"
@@ -642,25 +667,25 @@ export function ProsumerFormPage() {
                   selected={activeTariff.priceSource === "example"}
                   onChange={() => {
                     updateTariff({ priceSource: "example" });
-                    setFileErrors((prev) => ({ ...prev, purchase: "", selling: "" }));
+                    setFileErrorKeys((prev) => ({ ...prev, purchase: "", selling: "" }));
                   }}
-                  title="Default prices"
-                  description="Use predefined hourly market prices (ESIOS 2023)."
+                  title={t("wizard.prosumerForm.defaultPricesTitle")}
+                  description={t("wizard.prosumerForm.defaultPricesDesc")}
                 />
                 <RadioCard
                   name="dynamicPriceSource"
                   value="custom"
                   selected={activeTariff.priceSource === "custom"}
                   onChange={() => updateTariff({ priceSource: "custom" })}
-                  title="Upload your own data"
-                  description="Upload hourly purchase and selling price files in CSV format."
+                  title={t("wizard.data.customTitle")}
+                  description={t("wizard.prosumerForm.customPricesDesc")}
                 />
               </div>
 
               {activeTariff.priceSource === "custom" && (
                 <>
                   <UploadRow
-                    title="Hourly purchase price"
+                    title={t("wizard.prosumerForm.hourlyPurchase")}
                     file={activeTariff.purchaseFile}
                     onFile={(file) =>
                       handleFileSelect("purchase", file, (validFile) =>
@@ -668,11 +693,16 @@ export function ProsumerFormPage() {
                       )
                     }
                     templateUrl="/templates/buying_price.csv"
-                    error={fileErrors.purchase || (showErrors && !activeTariff.purchaseFile
-                      ? "Upload the purchase price CSV file." : "")}
+                    error={
+                      fileErrorKeys.purchase
+                        ? t(fileErrorKeys.purchase)
+                        : showErrors && !activeTariff.purchaseFile
+                          ? t("wizard.prosumerForm.purchaseFileError")
+                          : ""
+                    }
                   />
                   <UploadRow
-                    title="Hourly selling price"
+                    title={t("wizard.prosumerForm.hourlySelling")}
                     file={activeTariff.sellingFile}
                     onFile={(file) =>
                       handleFileSelect("selling", file, (validFile) =>
@@ -680,8 +710,13 @@ export function ProsumerFormPage() {
                       )
                     }
                     templateUrl="/templates/selling_price.csv"
-                    error={fileErrors.selling || (showErrors && !activeTariff.sellingFile
-                      ? "Upload the selling price CSV file." : "")}
+                    error={
+                      fileErrorKeys.selling
+                        ? t(fileErrorKeys.selling)
+                        : showErrors && !activeTariff.sellingFile
+                          ? t("wizard.prosumerForm.sellingFileError")
+                          : ""
+                    }
                   />
                   <FileFormatGuide preset="price" />
                 </>
@@ -692,14 +727,19 @@ export function ProsumerFormPage() {
       </SectionCard>
 
       <div className="form-actions">
-        <button type="button" className="button-secondary" onClick={goBack}>Cancel</button>
-        <button type="button" className="button-primary" onClick={save}>Save</button>
+        <button type="button" className="button-secondary" onClick={goBack}>
+          {t("common.cancel")}
+        </button>
+        <button type="button" className="button-primary" onClick={save}>
+          {t("common.save")}
+        </button>
       </div>
     </main>
   );
 }
 
 export default function ProsumersPage() {
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const {
     prosumers, setProsumers,
@@ -709,27 +749,29 @@ export default function ProsumersPage() {
 
   const [showErrors, setShowErrors] = useState(false);
   const [bulkImportError, setBulkImportError] = useState("");
-  const [bulkImportSuccess, setBulkImportSuccess] = useState("");
+  const [bulkImportCount, setBulkImportCount] = useState(null);
   const [prosumerSort, setProsumerSort] = useState({ key: null, direction: "asc" });
 
   useEffect(() => {
     if (!prosumerExamplesLoaded) {
       if (prosumers.length === 0) {
-        setProsumers(DEFAULT_PROSUMERS.map((prosumer) => ({
-          ...prosumer,
-          uid: createUid(),
-        })));
+        setProsumers(DEFAULT_PROSUMERS.map((prosumer) => ({ ...prosumer, uid: createUid() })));
       }
       setProsumerExamplesLoaded(true);
     }
   }, [prosumerExamplesLoaded, prosumers.length, setProsumerExamplesLoaded, setProsumers]);
 
   const alphaTotal = prosumers.reduce(
-    (total, prosumer) => total + (isValidNumber(prosumer.alpha) ? Number(String(prosumer.alpha).trim().replace(",", ".")) : 0),
+    (total, prosumer) =>
+      total +
+      (isValidNumber(prosumer.alpha)
+        ? Number(String(prosumer.alpha).trim().replace(",", "."))
+        : 0),
     0
   );
 
   const allocationIsValid = Math.abs(alphaTotal - 1) < 1e-6;
+  const formattedAlpha = formatNumber(alphaTotal, 2, i18n.language);
 
   const sortedProsumers = prosumerSort.key
     ? [...prosumers].sort((a, b) => {
@@ -742,10 +784,12 @@ export default function ProsumersPage() {
           if (prosumerSort.key === "consumption") {
             return prosumer.consumption.source === "file"
               ? prosumer.consumption.file?.name || ""
-              : PROFILES.find(({ id }) => id === prosumer.consumption.profileId)?.label || "";
+              : prosumer.consumption.profileId
+                ? t(`profiles.${prosumer.consumption.profileId}`)
+                : "";
           }
           if (prosumerSort.key === "tariff") {
-            return TARIFF_OPTIONS.find(({ id }) => id === prosumer.tariff?.type)?.label || "";
+            return prosumer.tariff?.type ? t(`tariffs.${prosumer.tariff.type}.label`) : "";
           }
           return prosumer.id;
         };
@@ -754,31 +798,35 @@ export default function ProsumersPage() {
         if (aValue === null || bValue === null) {
           return aValue === bValue ? 0 : aValue === null ? 1 : -1;
         }
-        const result = typeof aValue === "number"
-          ? aValue - bValue
-          : String(aValue).localeCompare(String(bValue), undefined, {
-              numeric: true,
-              sensitivity: "base",
-            });
+        const result =
+          typeof aValue === "number"
+            ? aValue - bValue
+            : String(aValue).localeCompare(String(bValue), undefined, {
+                numeric: true,
+                sensitivity: "base",
+              });
         return prosumerSort.direction === "asc" ? result : -result;
       })
     : prosumers;
 
   const prosumersAreValid = prosumers.every((prosumer, index) => {
-    const uniqueId = prosumers.every((other, otherIndex) => (
-      otherIndex === index || other.id !== prosumer.id
-    ));
-    const validConsumption = prosumer.consumption.source === "profile"
-      ? Boolean(prosumer.consumption.profileId)
-      : Boolean(prosumer.consumption.file);
+    const uniqueId = prosumers.every(
+      (other, otherIndex) => otherIndex === index || other.id !== prosumer.id
+    );
+    const validConsumption =
+      prosumer.consumption.source === "profile"
+        ? Boolean(prosumer.consumption.profileId)
+        : Boolean(prosumer.consumption.file);
 
-    return Boolean(String(prosumer.id ?? "").trim())
-      && uniqueId
-      && isValidNumber(prosumer.alpha, 0, 1)
-      && isValidNumber(prosumer.pv)
-      && isValidNumber(prosumer.wind)
-      && isValidNumber(prosumer.battery)
-      && validConsumption;
+    return (
+      Boolean(String(prosumer.id ?? "").trim()) &&
+      uniqueId &&
+      isValidNumber(prosumer.alpha, 0, 1) &&
+      isValidNumber(prosumer.pv) &&
+      isValidNumber(prosumer.wind) &&
+      isValidNumber(prosumer.battery) &&
+      validConsumption
+    );
   });
 
   const goToNextStep = () => {
@@ -789,9 +837,11 @@ export default function ProsumersPage() {
 
   const updateProsumer = (uid, field, value) => {
     const nextValue = field === "id" ? value : normalizeDecimal(value);
-    setProsumers((current) => current.map((prosumer) => (
-      prosumer.uid === uid ? { ...prosumer, [field]: nextValue } : prosumer
-    )));
+    setProsumers((current) =>
+      current.map((prosumer) =>
+        prosumer.uid === uid ? { ...prosumer, [field]: nextValue } : prosumer
+      )
+    );
   };
 
   const removeProsumer = (uid) => {
@@ -809,15 +859,20 @@ export default function ProsumersPage() {
         uid: createUid(),
         id: getNextProsumerId(current),
         consumption: { ...targetProsumer.consumption },
-        tariff: targetProsumer.tariff?.type === "time_of_use"
-          ? {
-              ...targetProsumer.tariff,
-              periods: Object.fromEntries(PERIODS.map(({ id: periodId }) => [
-                periodId,
-                { ...targetProsumer.tariff.periods[periodId] },
-              ])),
-            }
-          : targetProsumer.tariff ? { ...targetProsumer.tariff } : targetProsumer.tariff,
+        tariff:
+          targetProsumer.tariff?.type === "time_of_use"
+            ? {
+                ...targetProsumer.tariff,
+                periods: Object.fromEntries(
+                  PERIODS.map(({ id: periodId }) => [
+                    periodId,
+                    { ...targetProsumer.tariff.periods[periodId] },
+                  ])
+                ),
+              }
+            : targetProsumer.tariff
+              ? { ...targetProsumer.tariff }
+              : targetProsumer.tariff,
       };
 
       return [...current.slice(0, sourceIndex + 1), copy, ...current.slice(sourceIndex + 1)];
@@ -826,30 +881,28 @@ export default function ProsumersPage() {
 
   const importProsumers = async (file) => {
     setBulkImportError("");
-    setBulkImportSuccess("");
+    setBulkImportCount(null);
     if (!file) {
       setBulkProsumerFile(null);
       return;
     }
 
-    const fileError = validateCsvFile(file);
-    if (fileError) {
+    const fileErrorKey = validateCsvFileKey(file);
+    if (fileErrorKey) {
       setBulkProsumerFile(null);
-      setBulkImportError(fileError);
+      setBulkImportError(t(fileErrorKey));
       return;
     }
 
     try {
-      const imported = await parseProsumerImport(file);
+      const imported = await parseProsumerImport(file, t);
       setBulkProsumerFile(file);
       setProsumers(imported);
       setShowErrors(false);
-      setBulkImportSuccess(
-        `${imported.length} ${imported.length === 1 ? "prosumer has" : "prosumers have"} been loaded into the table below with default consumption profiles and tariff prices. You can edit any member directly in the table or open their full details.`
-      );
+      setBulkImportCount(imported.length);
     } catch (error) {
       setBulkProsumerFile(null);
-      setBulkImportError(error.message || "The CSV file could not be imported.");
+      setBulkImportError(error.message || t("wizard.prosumers.importErrors.generic"));
     }
   };
 
@@ -857,89 +910,106 @@ export default function ProsumersPage() {
     <main className="page-width">
       <DataHeader
         step={3}
-        title="Prosumers"
-        description="Define each community member: consumption, installations and electricity tariff."
+        title={t("wizard.prosumers.title")}
+        description={t("wizard.prosumers.description")}
       />
       <StepProgress current={3} />
 
       <div className="prosumer-summary-grid">
         <div className="prosumer-summary-card">
-          <small>Members</small>
+          <small>{t("wizard.prosumers.members")}</small>
           <strong>{prosumers.length}</strong>
-          <span>{prosumers.length === 1 ? "Member configured" : "Members configured"}</span>
+          <span>
+            {prosumers.length === 1
+              ? t("wizard.prosumers.memberConfigured")
+              : t("wizard.prosumers.membersConfigured")}
+          </span>
         </div>
-        <div className={`prosumer-summary-card ${
-          !allocationIsValid
-            ? showErrors ? "allocation-error" : "allocation-warning"
-            : ""
-        }`}>
-          <small>Total share (α)</small>
-          <strong>{alphaTotal.toFixed(2)}</strong>
-          <span className={
-            allocationIsValid
-              ? "summary-valid"
-              : showErrors ? "summary-error" : "summary-invalid"
-          }>
-            {allocationIsValid ? "Valid allocation" : "Must equal 1.00"}
+        <div
+          className={`prosumer-summary-card ${
+            !allocationIsValid ? (showErrors ? "allocation-error" : "allocation-warning") : ""
+          }`}
+        >
+          <small>{t("wizard.prosumers.totalShare")}</small>
+          <strong>{formattedAlpha}</strong>
+          <span
+            className={
+              allocationIsValid ? "summary-valid" : showErrors ? "summary-error" : "summary-invalid"
+            }
+          >
+            {allocationIsValid
+              ? t("wizard.prosumers.validAllocation")
+              : t("wizard.prosumers.mustEqualOne")}
           </span>
         </div>
       </div>
 
       <SectionCard
-        title="Import prosumers from CSV"
-        description="Upload a CSV file to load all community members at once."
+        title={t("wizard.prosumers.importTitle")}
+        description={t("wizard.prosumers.importDesc")}
       >
         <UploadRow
-          title="Prosumers CSV file"
+          title={t("wizard.prosumers.importRow")}
           file={bulkProsumerFile}
           onFile={importProsumers}
           templateUrl="/templates/prosumers.csv"
           error={bulkImportError}
         />
-        {bulkImportSuccess && (
+        {bulkImportCount !== null && (
           <p className="import-success-message" role="status">
-            {bulkImportSuccess}
+            {t("wizard.prosumers.importSuccess", { count: bulkImportCount })}
           </p>
         )}
         <FileFormatGuide preset="prosumers" />
       </SectionCard>
 
       <SectionCard
-        title="Community members"
-        description="Edit values directly in the table or open a member's full configuration."
-        action={(
-          <button type="button" className="button-primary" onClick={() => navigate("/configure/prosumers/new")}>
+        title={t("wizard.prosumers.tableTitle")}
+        description={t("wizard.prosumers.tableDesc")}
+        action={
+          <button
+            type="button"
+            className="button-primary"
+            onClick={() => navigate("/configure/prosumers/new")}
+          >
             <Plus size={15} />
-            Add prosumer
+            {t("wizard.prosumers.addProsumer")}
           </button>
-        )}
+        }
       >
         <div className="table-scroll prosumer-table-scroll">
           <table className="wizard-table prosumer-editable-table">
             <thead>
               <tr>
-                {PROSUMER_SORT_COLUMNS.map(([label, key]) => (
-                  <th key={key}>
-                    <div className="table-sort-heading">
-                      <span>{label}</span>
-                      <span className="table-sort-triangles">
-                        <button
-                          type="button"
-                          className={`table-sort-triangle${prosumerSort.key === key && prosumerSort.direction === "asc" ? " is-active" : ""}`}
-                          title={`Sort ${label} ascending`}
-                          onClick={() => setProsumerSort({ key, direction: "asc" })}
-                        >▲</button>
-                        <button
-                          type="button"
-                          className={`table-sort-triangle${prosumerSort.key === key && prosumerSort.direction === "desc" ? " is-active" : ""}`}
-                          title={`Sort ${label} descending`}
-                          onClick={() => setProsumerSort({ key, direction: "desc" })}
-                        >▼</button>
-                      </span>
-                    </div>
-                  </th>
-                ))}
-                <th>ACTIONS</th>
+                {PROSUMER_SORT_KEYS.map(([colKey, sortKey]) => {
+                  const label = t(`wizard.prosumers.columns.${colKey}`);
+                  return (
+                    <th key={sortKey}>
+                      <div className="table-sort-heading">
+                        <span>{label}</span>
+                        <span className="table-sort-triangles">
+                          <button
+                            type="button"
+                            className={`table-sort-triangle${prosumerSort.key === sortKey && prosumerSort.direction === "asc" ? " is-active" : ""}`}
+                            title={t("wizard.prosumers.sortAsc", { label })}
+                            onClick={() => setProsumerSort({ key: sortKey, direction: "asc" })}
+                          >
+                            ▲
+                          </button>
+                          <button
+                            type="button"
+                            className={`table-sort-triangle${prosumerSort.key === sortKey && prosumerSort.direction === "desc" ? " is-active" : ""}`}
+                            title={t("wizard.prosumers.sortDesc", { label })}
+                            onClick={() => setProsumerSort({ key: sortKey, direction: "desc" })}
+                          >
+                            ▼
+                          </button>
+                        </span>
+                      </div>
+                    </th>
+                  );
+                })}
+                <th>{t("wizard.prosumers.columns.actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -966,8 +1036,10 @@ export default function ProsumersPage() {
                     <td>
                       <span className={`prosumer-table-value ${fileConsumption ? "value-file" : ""}`}>
                         {prosumer.consumption.source === "file"
-                          ? prosumer.consumption.file?.name || "No file selected"
-                          : PROFILES.find(({ id }) => id === prosumer.consumption.profileId)?.label || "Choose a profile"}
+                          ? prosumer.consumption.file?.name || t("wizard.prosumers.noFileSelected")
+                          : prosumer.consumption.profileId
+                            ? t(`profiles.${prosumer.consumption.profileId}`)
+                            : t("wizard.prosumers.chooseProfile")}
                       </span>
                     </td>
                     <td>
@@ -996,7 +1068,9 @@ export default function ProsumersPage() {
                     </td>
                     <td>
                       <span className="prosumer-tariff-summary">
-                        {TARIFF_OPTIONS.find(({ id }) => id === prosumer.tariff?.type)?.label || "Not configured"}
+                        {prosumer.tariff?.type
+                          ? t(`tariffs.${prosumer.tariff.type}.label`)
+                          : t("tariffs.notConfigured")}
                       </span>
                     </td>
                     <td>
@@ -1004,7 +1078,7 @@ export default function ProsumersPage() {
                         <button
                           type="button"
                           className="prosumer-copy-button"
-                          title="Duplicate prosumer"
+                          title={t("wizard.prosumers.duplicateTitle")}
                           onClick={() => duplicateProsumer(prosumer.uid)}
                         >
                           <Copy size={16} />
@@ -1012,15 +1086,17 @@ export default function ProsumersPage() {
                         <button
                           type="button"
                           className="prosumer-detail-button"
-                          title="Edit full prosumer details"
-                          onClick={() => navigate(`/configure/prosumers/edit/${encodeURIComponent(prosumer.uid)}`)}
+                          title={t("wizard.prosumers.editTitle")}
+                          onClick={() =>
+                            navigate(`/configure/prosumers/edit/${encodeURIComponent(prosumer.uid)}`)
+                          }
                         >
                           <Pencil size={16} />
                         </button>
                         <button
                           type="button"
                           className="prosumer-delete-button"
-                          title="Delete prosumer"
+                          title={t("wizard.prosumers.deleteTitle")}
                           onClick={() => removeProsumer(prosumer.uid)}
                         >
                           <Trash2 size={16} />
@@ -1036,19 +1112,23 @@ export default function ProsumersPage() {
       </SectionCard>
 
       {showErrors && (!prosumers.length || !allocationIsValid || !prosumersAreValid) && (
-        <p className="validation-summary">
-          Review the highlighted issues: each member needs a unique ID, valid non-negative numeric values,
-          consumption data, and all α shares must add up to 1.00.
-        </p>
+        <p className="validation-summary">{t("wizard.prosumers.validationSummary")}</p>
       )}
 
       <DataFooter
         step={3}
-        status={`${prosumers.length} ${prosumers.length === 1 ? "member" : "members"} · α = ${alphaTotal.toFixed(2)}`}
+        status={t("wizard.prosumers.status", {
+          count: prosumers.length,
+          label:
+            prosumers.length === 1
+              ? t("wizard.prosumers.member")
+              : t("wizard.prosumers.membersLower"),
+          alpha: formattedAlpha,
+        })}
         detail={
           prosumers.length > 0 && allocationIsValid && prosumersAreValid
-            ? "Next step: Scenarios"
-            : "Ensure all members are valid and α sums to 1.00."
+            ? t("wizard.prosumers.nextStep")
+            : t("wizard.prosumers.invalidDetail")
         }
         nextTo="/configure/alternatives"
         previousTo="/configure/community"

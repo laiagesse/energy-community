@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { ArrowLeft, Download, Loader2 } from "lucide-react";
 import { api } from "../api/api";
 import CustomDropdown, {
@@ -8,7 +9,7 @@ import CustomDropdown, {
 } from "./CustomDropdown";
 
 export default function ResultsPageHeader({
-  eyebrow = "RESULTS",
+  eyebrow,
   subtitle,
   simulationId,
   simulationName,
@@ -24,8 +25,10 @@ export default function ResultsPageHeader({
   onPeriodChange,
   periods = [],
 }) {
+  const { t } = useTranslation();
   const [exporting, setExporting] = useState(false);
 
+  const resolvedEyebrow = eyebrow === undefined ? t("results.eyebrow") : eyebrow;
   const scenarioList = scenarios ?? experiments;
   const isLoadingRules = loadingScenarios ?? loadingExperiments;
   const activeRuleId = scenario ?? alternative ?? "";
@@ -37,7 +40,7 @@ export default function ResultsPageHeader({
 
   const ruleOptions = scenarioList.map((item, index) => ({
     id: item.id,
-    label: formatRuleLabel(item),
+    label: formatRuleLabel(item, t),
     isCommunity: hasExplicitBaseline
       ? Boolean(item?.is_baseline ?? item?.isBaseline)
       : index === 0,
@@ -48,7 +51,7 @@ export default function ResultsPageHeader({
     ...periods.filter((item) => item.id !== "annual"),
   ].map((item) => ({
     id: item.id,
-    label: formatPeriodLabel(item),
+    label: formatPeriodLabel(item, t),
   }));
 
   const hasSelectors =
@@ -61,7 +64,7 @@ export default function ResultsPageHeader({
       await api.downloadSimulationExcel(simulationId, simulationName || simulationId);
     } catch (err) {
       console.error("Error exporting simulation Excel:", err);
-      window.alert(err.message || "Could not export the simulation results.");
+      window.alert(err.message || t("results.errors.exportFailed"));
     } finally {
       setExporting(false);
     }
@@ -72,7 +75,7 @@ export default function ResultsPageHeader({
       <div className="results-header-top">
         <Link className="results-back-link" to="/results">
           <ArrowLeft size={14} aria-hidden="true" />
-          <span>Change simulation</span>
+          <span>{t("common.changeSimulation")}</span>
         </Link>
 
         <button
@@ -86,13 +89,13 @@ export default function ResultsPageHeader({
           ) : (
             <Download size={14} aria-hidden="true" />
           )}
-          <span>{exporting ? "Exporting..." : "Export full simulation (.xlsx)"}</span>
+          <span>{exporting ? t("common.exporting") : t("common.exportExcel")}</span>
         </button>
       </div>
 
       <div className="results-heading">
         <div className="results-title-block">
-          {eyebrow && <span className="eyebrow">{eyebrow}</span>}
+          {resolvedEyebrow && <span className="eyebrow">{resolvedEyebrow}</span>}
           <h1>{simulationName || simulationId}</h1>
           {subtitle && <p>{subtitle}</p>}
         </div>
@@ -102,23 +105,23 @@ export default function ResultsPageHeader({
             {(isLoadingRules || ruleOptions.length > 0) && (
               <CustomDropdown
                 id="results-rule-select"
-                label="Energy sharing rule"
+                label={t("common.sharingRule")}
                 options={ruleOptions}
                 value={activeRuleId}
                 onChange={handleRuleChange}
                 disabled={isLoadingRules}
-                placeholder={isLoadingRules ? "Loading..." : "Select rule"}
+                placeholder={isLoadingRules ? t("common.loading") : t("common.select")}
               />
             )}
 
             {periodOptions.length > 0 && (
               <CustomDropdown
                 id="results-period-select"
-                label="Period"
+                label={t("common.period")}
                 options={periodOptions}
                 value={period ?? ""}
                 onChange={onPeriodChange}
-                placeholder="Select period"
+                placeholder={t("common.select")}
               />
             )}
           </div>

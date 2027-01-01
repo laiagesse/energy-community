@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import {
   BatteryCharging,
   Coins,
@@ -10,103 +12,36 @@ import {
   Zap,
 } from "lucide-react";
 
-import { useState } from "react";
+const RULE_IDS = ["market", "one-price", "social", "environmental"];
 
-const simulationSteps = [
-  {
-    title: "Own consumption",
-    description:
-      "Each member first uses their own allocated solar and wind generation to cover immediate electricity demand before interacting with anyone else.",
-    icon: Sun,
-  },
-  {
-    title: "Battery storage",
-    description:
-      "If there is extra energy left over, it is saved in the battery for later use. When generation is not enough to cover demand, the battery discharges that stored energy to fill the gap.",
-    icon: BatteryCharging,
-  },
-  {
-    title: "Internal exchange",
-    description:
-      "Any remaining surplus or deficit is pooled inside the community and shared between neighbors according to the chosen sharing rule.",
-    icon: Users,
-  },
-  {
-    title: "External grid",
-    description:
-      "Only the remaining energy is exchanged with the external grid. Leftover surpluses are exported and unmet demand is imported at each member's retail tariff.",
-    icon: PlugZap,
-  },
+const STEP_META = [
+  { key: "own", icon: Sun },
+  { key: "battery", icon: BatteryCharging },
+  { key: "p2p", icon: Users },
+  { key: "grid", icon: PlugZap },
 ];
 
-const sharingRules = [
-  {
-    name: "Market",
-    how: "Producers sell their surplus only when the local price matches or exceeds their grid export tariff, and buyers participate only when the offer is lower than their import tariff. Both sellers and buyers are matched starting from the lowest prices, and members in the same price group share the available energy equally.",
-    result:
-      "Every participant only trades when it is profitable, keeping internal prices competitive relative to the external grid.",
-  },
-  {
-    name: "One price",
-    how: "Producers participate only when their local selling price matches or exceeds their export tariff. All trades use a single dynamic hourly price that moves between the average selling and buying grid tariffs based on the community balance, rising when demand is high and dropping when surplus is abundant. Buyers participate whenever this price does not exceed their import tariff, with priority given to those facing the highest tariff rates.",
-    result:
-      "Billing remains simple and transparent with a single hourly price while keeping energy exchanges inside the community.",
-  },
-  {
-    name: "Social",
-    how: "Producers participate when their local price matches or exceeds their export tariff, offering from lowest to highest price. Buyers are prioritized by the lowest cumulative bill reduction so far, breaking ties by lower import tariff, and trades close when the offer does not exceed their grid rate.",
-    result:
-      "Financial savings are distributed more evenly across members, improving overall fairness within the community.",
-  },
-  {
-    name: "Environmental",
-    how: "Every producer offers surplus energy to the community first, with no profit check against their export tariff. The cheapest offers are matched first with buyers facing the highest import tariffs, closing each trade whenever the price does not exceed their grid rate.",
-    result:
-      "Local self sufficiency increases and greenhouse gas emissions are reduced by keeping clean energy inside the neighborhood.",
-  },
-];
-
-const DIMENSIONS = [
-  {
-    key: "energy",
-    icon: Zap,
-    title: "Energy",
-    text: "Shows how demand and surplus are balanced across own generation, sharing, and the grid.",
-  },
-  {
-    key: "economics",
-    icon: Coins,
-    title: "Economics",
-    text: "Looks at savings compared to using only the grid and the long-term return on investment.",
-  },
-  {
-    key: "social",
-    icon: Scale,
-    title: "Social",
-    text: "Checks how fairly savings, participation, and energy independence are shared by members.",
-  },
-  {
-    key: "environmental",
-    icon: Leaf,
-    title: "Environmental",
-    text: "Measures emissions saved with local renewables against the impact of installing equipment.",
-  },
+const DIMENSION_META = [
+  { key: "energy", icon: Zap },
+  { key: "economics", icon: Coins },
+  { key: "social", icon: Scale },
+  { key: "environmental", icon: Leaf },
 ];
 
 function StochasticIllustration() {
+  const { t } = useTranslation();
+
   return (
     <svg
       viewBox="0 0 400 228"
       className="how-svg"
       role="img"
-      aria-label="Community dataset branching into multiple sets of synthetic days and averaging into one reliable simulation result"
+      aria-label={t("howItWorks.svgAria")}
     >
-      {/* Branching curves */}
       <path d="M118 98 C 154 98, 152 46, 188 46" fill="none" stroke="var(--color-primary)" strokeWidth="1.6" strokeDasharray="4 4" opacity="0.65" />
       <path d="M118 114 L 188 114" fill="none" stroke="var(--color-primary)" strokeWidth="1.9" />
       <path d="M118 130 C 154 130, 152 182, 188 182" fill="none" stroke="var(--color-primary)" strokeWidth="1.6" strokeDasharray="4 4" opacity="0.65" />
 
-      {/* Input box */}
       <rect
         x="14"
         y="64"
@@ -118,25 +53,11 @@ function StochasticIllustration() {
         strokeWidth="1.25"
       />
       <rect x="26" y="76" width="80" height="4" rx="2" fill="var(--color-primary)" opacity="0.18" />
-      <text
-        x="66"
-        y="102"
-        textAnchor="middle"
-        fontSize="11.5"
-        fontWeight="700"
-        fill="var(--color-text)"
-      >
-        Community
+      <text x="66" y="102" textAnchor="middle" fontSize="11.5" fontWeight="700" fill="var(--color-text)">
+        {t("howItWorks.svgDataset1")}
       </text>
-      <text
-        x="66"
-        y="117"
-        textAnchor="middle"
-        fontSize="11.5"
-        fontWeight="700"
-        fill="var(--color-text)"
-      >
-        dataset
+      <text x="66" y="117" textAnchor="middle" fontSize="11.5" fontWeight="700" fill="var(--color-text)">
+        {t("howItWorks.svgDataset2")}
       </text>
       <line x1="34" y1="133" x2="98" y2="133" stroke="var(--color-border)" strokeWidth="2.5" strokeLinecap="round" />
       <line x1="34" y1="143" x2="82" y2="143" stroke="var(--color-primary)" strokeWidth="2.5" strokeLinecap="round" />
@@ -146,7 +67,6 @@ function StochasticIllustration() {
       <circle cx="118" cy="114" r="3.5" fill="var(--color-primary)" />
       <circle cx="118" cy="130" r="3" fill="var(--color-primary)" />
 
-      {/* Synthetic day sets */}
       {[24, 92, 160].map((y, i) => (
         <g key={y}>
           <rect
@@ -160,15 +80,8 @@ function StochasticIllustration() {
             strokeWidth={i === 1 ? "1.4" : "1"}
             strokeOpacity={i === 1 ? 0.95 : 0.45}
           />
-          <text
-            x="244"
-            y={y + 16}
-            textAnchor="middle"
-            fontSize="9"
-            fontWeight="600"
-            fill="var(--color-primary-dark)"
-          >
-            Synthetic set {i + 1}
+          <text x="244" y={y + 16} textAnchor="middle" fontSize="9" fontWeight="600" fill="var(--color-primary-dark)">
+            {t("howItWorks.svgSet", { n: i + 1 })}
           </text>
           <path
             d={`M202 ${y + 33} Q 220 ${y + 20 + i * 2}, 242 ${y + 30} T 286 ${y + 25 + (i === 2 ? 5 : 0)}`}
@@ -181,59 +94,41 @@ function StochasticIllustration() {
         </g>
       ))}
 
-      {/* Convergence to average */}
       <path d="M300 46 C 322 46, 320 104, 336 108" fill="none" stroke="var(--color-border-strong)" strokeWidth="1.5" />
       <path d="M300 114 L 336 114" fill="none" stroke="var(--color-border-strong)" strokeWidth="1.5" />
       <path d="M300 182 C 322 182, 320 124, 336 120" fill="none" stroke="var(--color-border-strong)" strokeWidth="1.5" />
 
       <circle cx="358" cy="114" r="26" fill="var(--color-primary)" opacity="0.12" />
       <circle cx="358" cy="114" r="20.5" fill="var(--color-primary)" />
-      <text
-        x="358"
-        y="118"
-        textAnchor="middle"
-        fontSize="10.5"
-        fontWeight="700"
-        fill="var(--color-white)"
-      >
-        Avg
+      <text x="358" y="118" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="var(--color-white)">
+        {t("howItWorks.svgAvg")}
       </text>
     </svg>
   );
 }
 
-export default function HowItWorks() {
-  const [activeRule, setActiveRule] = useState(sharingRules[0].name);
-  const currentRule = sharingRules.find((r) => r.name === activeRule) || sharingRules[0];
+export default function HowItWorksPage() {
+  const { t } = useTranslation();
+  const [activeRuleId, setActiveRuleId] = useState(RULE_IDS[0]);
 
   return (
     <main className="page-width how-page">
       <header className="page-intro how-hero">
-        <h1>How the simulator works</h1>
-        <p>
-          From raw hourly inputs to realistic peer-to-peer energy sharing, see how every scenario,
-          battery cycle, and trade is modeled before you compare results.
-        </p>
+        <h1>{t("howItWorks.title")}</h1>
+        <p>{t("howItWorks.lead")}</p>
       </header>
 
-      {/* 01 · From Data to Scenarios */}
       <section className="how-section" aria-labelledby="how-data-title">
         <div className="how-data-row">
           <div className="how-prose">
-            <span className="how-chapter">01 · From Data to Scenarios</span>
-            <h2 id="how-data-title">Turning your inputs into reliable simulations</h2>
+            <span className="how-chapter">{t("howItWorks.ch1")}</span>
+            <h2 id="how-data-title">{t("howItWorks.ch1Title")}</h2>
             <p>
-              Real weather, demand, and electricity prices change from one year to
-              the next. Using the hourly data you configure, the simulator learns
-              how solar generation, wind, consumption, and prices move together and
-              generates multiple sets of realistic <strong>synthetic days</strong>.
+              <Trans i18nKey="howItWorks.ch1P1" components={{ strong: <strong /> }} />
             </p>
-            <p>
-              Instead of relying on a single static run, the engine repeats the simulation multiple times using a different set of synthetic days in each iteration and averages the results to capture real world variability. When multiple scenarios are selected, all of them run on the exact same set of synthetic days so comparisons remain reliable.
-            </p>
+            <p>{t("howItWorks.ch1P2")}</p>
             <p className="how-inline-note">
-              <strong>Data tip:</strong> Upload hourly data from the same location
-              and calendar year so these real-world relationships stay intact.
+              <Trans i18nKey="howItWorks.ch1Tip" components={{ strong: <strong /> }} />
             </p>
           </div>
 
@@ -243,58 +138,51 @@ export default function HowItWorks() {
         </div>
       </section>
 
-{/* 02 · Hour by Hour */}
       <section className="how-section" aria-labelledby="how-hierarchy-title">
         <div className="how-section-head">
-          <span className="how-chapter">02 · Hour by Hour</span>
-          <h2 id="how-hierarchy-title">What happens inside every simulated hour</h2>
+          <span className="how-chapter">{t("howItWorks.ch2")}</span>
+          <h2 id="how-hierarchy-title">{t("howItWorks.ch2Title")}</h2>
         </div>
 
         <div className="how-timeline">
-          {simulationSteps.map((item, idx) => {
-            const Icon = item.icon;
-            return (
-              <article key={item.title} className="how-timeline-item">
-                <div className="how-timeline-head">
-                  <div className="how-timeline-node">
-                    <Icon size={18} aria-hidden="true" />
-                  </div>
+          {STEP_META.map(({ key, icon: Icon }, idx) => (
+            <article key={key} className="how-timeline-item">
+              <div className="how-timeline-head">
+                <div className="how-timeline-node">
+                  <Icon size={18} aria-hidden="true" />
                 </div>
-                <h3>
-                  <span className="how-timeline-step">0{idx + 1}</span>
-                  {item.title}
-                </h3>
-                <p>{item.description}</p>
-              </article>
-            );
-          })}
+              </div>
+              <h3>
+                <span className="how-timeline-step">0{idx + 1}</span>
+                {t(`howItWorks.steps.${key}.title`)}
+              </h3>
+              <p>{t(`howItWorks.steps.${key}.description`)}</p>
+            </article>
+          ))}
         </div>
       </section>
 
-      {/* 03 · Sharing Rules (interactive tabs) */}
       <section className="how-section" aria-labelledby="how-rules-title">
         <div className="how-section-head">
-          <span className="how-chapter">03 · Sharing Rules</span>
-          <h2 id="how-rules-title">Four ways neighbors can share surplus energy</h2>
-          <p>
-            Choose how spare energy is handed out between neighbors, and see how that single choice changes bills, fairness, and local energy use.
-          </p>
+          <span className="how-chapter">{t("howItWorks.ch3")}</span>
+          <h2 id="how-rules-title">{t("howItWorks.ch3Title")}</h2>
+          <p>{t("howItWorks.ch3Lead")}</p>
         </div>
 
         <div className="how-rules-interactive">
-          <div className="how-rules-tabs" role="tablist" aria-label="Energy sharing rules">
-            {sharingRules.map((rule) => {
-              const isActive = rule.name === activeRule;
+          <div className="how-rules-tabs" role="tablist" aria-label={t("common.sharingRules")}>
+            {RULE_IDS.map((ruleId) => {
+              const isActive = ruleId === activeRuleId;
               return (
                 <button
-                  key={rule.name}
+                  key={ruleId}
                   type="button"
                   role="tab"
                   aria-selected={isActive}
                   className={`how-rule-tab ${isActive ? "is-active" : ""}`}
-                  onClick={() => setActiveRule(rule.name)}
+                  onClick={() => setActiveRuleId(ruleId)}
                 >
-                  {rule.name}
+                  {t(`rules.${ruleId}.label`)}
                 </button>
               );
             })}
@@ -302,57 +190,54 @@ export default function HowItWorks() {
 
           <div className="how-rule-panel" role="tabpanel">
             <div className="how-rule-panel-body">
-              <h3>{currentRule.name}</h3>
-              <p>{currentRule.how}</p>
+              <h3>{t(`rules.${activeRuleId}.label`)}</h3>
+              <p>{t(`rules.${activeRuleId}.how`)}</p>
             </div>
             <div className="how-rule-panel-result">
               <p>
-                <span className="how-method-result-label">RESULT: </span>
-                {currentRule.result}
+                <span className="how-method-result-label">
+                  {t("howItWorks.resultLabel")}{" "}
+                </span>
+                {t(`rules.${activeRuleId}.result`)}
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 04 · Four analytical dimensions */}
       <section className="how-section" aria-labelledby="how-dimensions-title">
         <div className="how-section-head">
-          <span className="how-chapter">04 · Outcomes</span>
-          <h2 id="how-dimensions-title">Four analytical dimensions</h2>
-          <p>
-            Every simulation calculates clear indicators for both the full community and each
-            member across four analytical dimensions.
-          </p>
+          <span className="how-chapter">{t("howItWorks.ch4")}</span>
+          <h2 id="how-dimensions-title">{t("howItWorks.ch4Title")}</h2>
+          <p>{t("howItWorks.ch4Lead")}</p>
         </div>
 
         <div className="how-dimensions-open">
-          {DIMENSIONS.map(({ key, icon: Icon, title, text }) => (
+          {DIMENSION_META.map(({ key, icon: Icon }) => (
             <div key={key} className={`how-dimension-open is-${key}`}>
               <div className="how-card-title-row">
                 <span className="how-dimension-icon">
                   <Icon size={16} aria-hidden="true" />
                 </span>
-                <h3>{title}</h3>
+                <h3>{t(`sections.${key}.title`)}</h3>
               </div>
-              <p>{text}</p>
+              <p>{t(`howItWorks.dimensions.${key}`)}</p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* CTA */}
       <section className="how-cta-band">
         <div className="how-cta-copy">
-          <h2>Ready to test your community?</h2>
-          <p>Configure your assets and tariffs or inspect previously run scenarios.</p>
+          <h2>{t("howItWorks.ctaTitle")}</h2>
+          <p>{t("howItWorks.ctaLead")}</p>
         </div>
         <div className="how-cta-buttons">
           <Link to="/results" className="button-secondary how-cta-link">
-            View simulations
+            {t("howItWorks.ctaView")}
           </Link>
           <Link to="/configure/data" className="button-primary how-cta-link">
-            Configure simulation
+            {t("howItWorks.ctaConfigure")}
           </Link>
         </div>
       </section>

@@ -1,15 +1,16 @@
+import { formatByFormat } from "./formatKpi";
 import { getSectionColor } from "./sectionTheme";
 
 export const SCENARIO_MARKERS = ["●", "■", "◆", "▲", "★", "⬟", "✦", "✚"];
 export const SCENARIO_COLORS = [
-  "#2b4c7e",
-  "#6d597a",
-  "#2f6f6d",
-  "#8c5e3c",
-  "#4a6fa5",
-  "#7b6d8d",
-  "#3d7a74",
-  "#9a6b4c",
+  "#2e7d4b",
+  "#2264ad",
+  "#c78500",
+  "#c25949",
+  "#7c5295",
+  "#1f7a7a",
+  "#8b744b",
+  "#7c8541",
 ];
 
 function toLetters(index) {
@@ -36,65 +37,8 @@ export function getScenarioBadge(index, prefix = "") {
   };
 }
 
-export function formatComparisonValue(value, format) {
-  if (value === null || value === undefined || value === "") return "—";
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "—";
-
-  switch (format) {
-    case "percentage":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number * 100)}%`;
-    case "pp":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number * 100)} pp`;
-    case "currency":
-      return new Intl.NumberFormat("en-GB", {
-        style: "currency",
-        currency: "EUR",
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-      }).format(number);
-    case "energy":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} kWh`;
-    case "emissions":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-      }).format(number)} kg CO₂ eq`;
-    case "years":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} yr`;
-    case "months":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} mo`;
-    case "households":
-      return `${new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(number)} households`;
-    case "index":
-      return new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 3,
-        maximumFractionDigits: 3,
-      }).format(number);
-    default:
-      return new Intl.NumberFormat("en-GB", {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 2,
-      }).format(number);
-  }
+export function formatComparisonValue(value, format, lang) {
+  return formatByFormat(value, format, lang);
 }
 
 export function getComparisonIndicatorValue(indicator, kpiData, period) {
