@@ -11,6 +11,8 @@ import {
   Globe,
   ChevronDown,
   Check,
+  User,
+  LogOut,
 } from "lucide-react";
 import SiteFooter from "./SiteFooter";
 import { SUPPORTED_LANGUAGES, normalizeLanguage } from "../i18n";
@@ -33,6 +35,7 @@ export default function SiteLayout({ user, onLogout }) {
   const { t, i18n } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const currentLangCode = normalizeLanguage(i18n.language);
   const currentLang =
@@ -40,12 +43,14 @@ export default function SiteLayout({ user, onLogout }) {
     SUPPORTED_LANGUAGES[1];
 
   const langRef = useRef(null);
+  const userMenuRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
     setMenuOpen(false);
     setLangOpen(false);
+    setUserMenuOpen(false);
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
@@ -66,11 +71,15 @@ export default function SiteLayout({ user, onLogout }) {
       if (langRef.current && !langRef.current.contains(event.target)) {
         setLangOpen(false);
       }
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
+        setUserMenuOpen(false);
+      }
     };
 
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         setLangOpen(false);
+        setUserMenuOpen(false);
         setMenuOpen(false);
       }
     };
@@ -89,6 +98,7 @@ export default function SiteLayout({ user, onLogout }) {
   };
 
   const handleSignOut = () => {
+    setUserMenuOpen(false);
     onLogout?.();
     navigate("/");
   };
@@ -137,6 +147,7 @@ export default function SiteLayout({ user, onLogout }) {
                 aria-expanded={langOpen}
                 onClick={() => {
                   setLangOpen((prev) => !prev);
+                  setUserMenuOpen(false);
                   setMenuOpen(false);
                 }}
               >
@@ -181,17 +192,41 @@ export default function SiteLayout({ user, onLogout }) {
             </div>
 
             {user ? (
-              <div className="auth-actions">
-                <span className="auth-user-name" title={user.email}>
-                  {user.name || user.email}
-                </span>
+              <div className="user-menu" ref={userMenuRef}>
                 <button
                   type="button"
-                  className="auth-button"
-                  onClick={handleSignOut}
+                  className={`auth-button auth-icon-button ${userMenuOpen ? "is-open" : ""}`}
+                  aria-label={user.name || user.email}
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => {
+                    setUserMenuOpen((prev) => !prev);
+                    setLangOpen(false);
+                    setMenuOpen(false);
+                  }}
                 >
-                  {t("nav.logout")}
+                  <User size={17} strokeWidth={1.9} aria-hidden="true" />
                 </button>
+
+                {userMenuOpen && (
+                  <div className="user-dropdown" role="menu">
+                    <div className="user-dropdown-header">
+                      <span className="user-dropdown-name" title={user.email}>
+                        {user.name || user.email}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="user-dropdown-item is-logout"
+                      onClick={handleSignOut}
+                    >
+                      <LogOut size={15} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{t("nav.logout")}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <NavLink to="/login" className="auth-button auth-button-primary">
@@ -207,6 +242,7 @@ export default function SiteLayout({ user, onLogout }) {
               onClick={() => {
                 setMenuOpen((prev) => !prev);
                 setLangOpen(false);
+                setUserMenuOpen(false);
               }}
             >
               <span></span>

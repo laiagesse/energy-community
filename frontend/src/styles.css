@@ -9161,6 +9161,80 @@ Login
   outline-offset: 2px;
 }
 
+.user-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.auth-icon-button {
+  width: 2.125rem;
+  padding: 0;
+  justify-content: center;
+}
+
+.auth-icon-button.is-open {
+  background: rgba(255, 255, 255, .14);
+  border-color: rgba(246, 240, 230, .35);
+}
+
+.user-dropdown {
+  position: absolute;
+  top: calc(100% + .45rem);
+  right: 0;
+  min-width: 11.5rem;
+  max-width: 16rem;
+  padding: .35rem;
+  border-radius: .6rem;
+  border: .0625rem solid rgba(246, 240, 230, .14);
+  background: var(--color-topbar);
+  box-shadow: 0 .65rem 1.5rem rgba(0, 0, 0, .28);
+  z-index: 60;
+}
+
+.user-dropdown-header {
+  padding: .45rem .65rem .5rem;
+  border-bottom: .0625rem solid rgba(246, 240, 230, .12);
+  margin-bottom: .25rem;
+}
+
+.user-dropdown-name {
+  display: block;
+  font-size: .8125rem;
+  font-weight: 600;
+  color: var(--color-on-dark);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .48rem .65rem;
+  border: 0;
+  border-radius: .42rem;
+  background: transparent;
+  color: var(--color-on-dark-muted);
+  font-size: .78125rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.user-dropdown-item:hover {
+  background: rgba(255, 255, 255, .09);
+  color: var(--color-on-dark);
+}
+
+.user-dropdown-item:focus-visible {
+  outline: 2px solid rgba(104, 176, 123, .65);
+  outline-offset: -2px;
+}
+
 /* ===== Energy: P2P exchange summary & Net grid balance ===== */
 .energy-balance-grid {
   display: grid;
