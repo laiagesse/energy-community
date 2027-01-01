@@ -82,6 +82,15 @@ def _number(value: Any, label: str, minimum: float | None = None) -> float:
     return number
 
 
+def _parse_hourly_dates(raw_dates: pd.Series) -> pd.Series:
+    # Fast path: format estàndard YYYY-MM-DD HH:MM:SS
+    dates = pd.to_datetime(raw_dates, format="%Y-%m-%d %H:%M:%S", errors="coerce")
+    if not dates.isna().any():
+        return dates
+
+    # Fallback: per si el CSV ve amb un altre format (ex. dd/mm/YYYY HH:MM o ISO)
+    return pd.to_datetime(raw_dates, errors="coerce")
+
 def _read_hourly_csv(file, label: str, unit: str, allow_negative=False) -> np.ndarray:
     try:
         if hasattr(file, "seek"):
@@ -103,7 +112,7 @@ def _read_hourly_csv(file, label: str, unit: str, allow_negative=False) -> np.nd
             f"{label} CSV must contain exactly two columns: 'Datetime' and 'Value'."
         )
 
-    dates = pd.to_datetime(frame[columns["datetime"]], errors="coerce")
+    dates = _parse_hourly_dates(frame[columns["datetime"]])
     values = pd.to_numeric(frame[columns["value"]], errors="coerce")
 
     if dates.isna().any() or values.isna().any():
