@@ -379,18 +379,37 @@ def _format_tariff_details(tariff: dict[str, Any]) -> str:
 
     if t_type in {"tou", "time-of-use", "time_of_use", "2"}:
         parts = []
-        for key, label in [
-            ("peakPrice", "Peak"),
-            ("valleyPrice", "Valley"),
-            ("flatPrice", "Flat"),
-            ("offPeakPrice", "Off-peak"),
-            ("sellingPrice", "Sell"),
-        ]:
-            val = tariff.get(key)
-            if val not in (None, ""):
-                parts.append(f"{label}: {val} €/kWh")
+        periods = tariff.get("periods")
+        if isinstance(periods, dict) and periods:
+            for key, label in [
+                ("offPeak", "Off-peak"),
+                ("midPeak", "Mid-peak"),
+                ("peak", "Peak"),
+            ]:
+                p_data = periods.get(key)
+                if isinstance(p_data, dict):
+                    buy = p_data.get("purchasePrice")
+                    sell = p_data.get("sellingPrice")
+                    sub = []
+                    if buy not in (None, ""):
+                        sub.append(f"buy {buy}")
+                    if sell not in (None, ""):
+                        sub.append(f"sell {sell}")
+                    if sub:
+                        parts.append(f"{label}: {' / '.join(sub)} €/kWh")
         if not parts:
-            skip = {"type", "purchaseFile", "sellingFile", "purchaseFileName", "sellingFileName"}
+            for key, label in [
+                ("peakPrice", "Peak"),
+                ("valleyPrice", "Valley"),
+                ("flatPrice", "Flat"),
+                ("offPeakPrice", "Off-peak"),
+                ("sellingPrice", "Sell"),
+            ]:
+                val = tariff.get(key)
+                if val not in (None, ""):
+                    parts.append(f"{label}: {val} €/kWh")
+        if not parts:
+            skip = {"type", "periods", "purchaseFile", "sellingFile", "purchaseFileName", "sellingFileName"}
             for k, v in tariff.items():
                 if k not in skip and v not in (None, "", []):
                     parts.append(f"{k}: {v}")
@@ -408,7 +427,6 @@ def _format_tariff_details(tariff: dict[str, Any]) -> str:
 
     return str(tariff.get("type")).capitalize()
 
-
 def _format_consumption_source(consumption: Any) -> str:
     """Mostra el nom del perfil o el nom del fitxer CSV de consum."""
     if not isinstance(consumption, dict):
@@ -425,7 +443,8 @@ def _format_consumption_source(consumption: Any) -> str:
         return f"CSV · {fname}" if fname else "Custom CSV (filename not recorded)"
 
     profile = (
-        consumption.get("profile")
+        consumption.get("profileId")
+        or consumption.get("profile")
         or consumption.get("profileName")
         or consumption.get("profile_name")
         or consumption.get("preset")
@@ -434,7 +453,6 @@ def _format_consumption_source(consumption: Any) -> str:
     if profile:
         return f"Profile · {profile}"
     return src.capitalize() if src else "—"
-
 
 def _build_friendly_config_rows(
     config_dict: dict[str, Any],
@@ -488,17 +506,19 @@ def _build_friendly_config_rows(
 
     alt_cfg = config_dict.get("alternatives") or {}
     if isinstance(alt_cfg, dict):
-        if "months" in alt_cfg and isinstance(alt_cfg["months"], list):
+        months = alt_cfg.get("selectedMonths") or alt_cfg.get("months")
+        if isinstance(months, list) and months:
             general_rows.append({
                 "Section": "Scenarios",
                 "Setting": "Simulated months",
-                "Value": ", ".join(str(m).capitalize() for m in alt_cfg["months"]),
+                "Value": ", ".join(str(m).capitalize() for m in months),
             })
-        if "p2pRules" in alt_cfg and isinstance(alt_cfg["p2pRules"], list):
+        p2p_rules = alt_cfg.get("selectedP2P") or alt_cfg.get("p2pRules")
+        if isinstance(p2p_rules, list) and p2p_rules:
             general_rows.append({
                 "Section": "Scenarios",
                 "Setting": "Compared energy sharing rules",
-                "Value": ", ".join(_format_rule_label(r) for r in alt_cfg["p2pRules"]),
+                "Value": ", ".join(_format_rule_label(r) for r in p2p_rules),
             })
 
     prosumer_table: list[dict[str, Any]] = []
