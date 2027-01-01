@@ -20,6 +20,7 @@ import SimulationProgressPage from "./pages/SimulationProgressPage";
 import LoginPage from "./pages/LoginPage";
 import ContactPage from "./pages/ContactPage";
 import HowItWorksPage from "./pages/HowItWorksPage";
+import UserManualPage from "./pages/UserManualPage";
 
 function RequireAuth({ user }) {
   const location = useLocation();
@@ -67,7 +68,7 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage onLoginSuccess={setUser} />} />
           <Route path="/how-it-works" element={<HowItWorksPage />} />
-          <Route path="/examples" element={<Placeholder title="Examples" />} />
+          <Route path="/manual" element={<UserManualPage />} />
           <Route path="/contact" element={<ContactPage />} />
 
           <Route element={<RequireAuth user={user} />}>

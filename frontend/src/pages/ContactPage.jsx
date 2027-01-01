@@ -10,7 +10,7 @@ const resources = [
     description: "How simulations are configured and evaluated.",
   },
   {
-    to: "/examples",
+    to: "/manual",
     icon: BookOpen,
     title: "Manual",
     description: "Guidance on using the tool.",

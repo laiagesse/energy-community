@@ -29,7 +29,7 @@ const NAV_ITEMS = [
   },
   { to: "/results", label: "Results", icon: BarChart3 },
   { to: "/how-it-works", label: "How It Works", icon: Info },
-  { to: "/examples", label: "Manual", icon: BookOpen },
+  { to: "/manual", label: "Manual", icon: BookOpen },
   { to: "/contact", label: "Contact", icon: Mail },
 ];
 
