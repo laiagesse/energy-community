@@ -644,7 +644,7 @@ def generate_3D_simulation_tensors(n_days, master_data_map, grand_corr_matrices_
     ``n_days`` may be a period-to-day-count mapping for monthly simulations or
     a single integer for existing non-monthly analysis workflows.
     """
-    periods = list(next(iter(master_data_map.values())))
+    periods = list(n_days.keys()) if isinstance(n_days, dict) else list(next(iter(master_data_map.values())))
     final_dict = {}
     num_variables = len(master_data_map)
 

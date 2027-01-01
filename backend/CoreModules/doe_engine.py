@@ -1484,9 +1484,17 @@ def fullfactorial_app(
 
     grand_corr_matrices_dict = build_grand_correlation_matrices(master_data_map)
     num_prosumers = prosumer_based_data.shape[1]
-    months = list(master_data_map["Solar"])
+
+    # Filtra només els mesos que apareixen al DoE (mantenint l'ordre del calendari)
+    requested_months = {str(m).strip().lower() for m in doe_matrix["Month"].unique()}
+    months = [m for m in master_data_map["Solar"] if m.lower() in requested_months]
+    n_days_by_month = {
+        m: d
+        for m, d in get_month_day_counts(master_data_map).items()
+        if m.lower() in requested_months
+    }
+
     variable_indices = {name: index for index, name in enumerate(master_data_map)}
-    n_days_by_month = get_month_day_counts(master_data_map)
     if experiment_timestamp is None:
         experiment_timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
 
@@ -1503,7 +1511,7 @@ def fullfactorial_app(
 
     np.random.seed(seed)
 
-    # 1. Generació de dades estocàstiques compartides entre experiments
+    # 1. Generació de dades estocàstiques compartides entre experiments (només mesos del DoE)
     for rep in range(number_iterations):
         _check_cancelled()
 
@@ -1569,7 +1577,7 @@ def fullfactorial_app(
         start_time = time.time()
         current_row = doe_matrix.loc[experiment_number]
 
-        month = str(current_row["Month"]).lower()
+        month = str(current_row["Month"]).strip().lower()
         raw_p2p = str(current_row["P2P Method"]).strip()
         if raw_p2p not in p2p_mapping:
             raise ValueError(f"Unknown P2P method: {raw_p2p}")
