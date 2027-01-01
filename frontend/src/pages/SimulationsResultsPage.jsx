@@ -1471,8 +1471,8 @@ export default function SimulationsResultsPage() {
                             {selectedItem.status === "cancelling"
                               ? "Stopping simulation..."
                               : selectedItem.status === "pending"
-                                ? "Queued · Preparing inputs"
-                                : "Running optimization"}
+                                ? "Queued"
+                                : "Running simulation"}
                           </strong>
                         </span>
                         <span className="sim-running-pct">{progressPct}%</span>
